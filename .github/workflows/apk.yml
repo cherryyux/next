@@ -34,8 +34,6 @@ jobs:
       - name: Copy web app into Android project
         run: |
           cp node_modules/@capacitor/core/dist/capacitor.js www/vendor/capacitor.js
-          # the app uses its bundled fonts; drop the Google Fonts links used by the web preview
-          sed -i '/fonts\.googleapis\.com\|fonts\.gstatic\.com/d' www/index.html
           npx cap sync android
 
       - name: Signing key

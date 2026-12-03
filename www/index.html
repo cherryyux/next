@@ -6,9 +6,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Next</title>
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rubik+Mono+One&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Next">
 <style>
 /* VOICE everyday tool that glows: calm controls, light as the only decoration
    IDEA a wall of neon tubes in a dark room: every task is its own coloured tube, the current one burns brightest
@@ -227,9 +231,12 @@ const Alarm={ctx:null,iv:0,on:false,
 let wl=null;
 const wake=async on=>{try{if(on&&!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}else if(!on&&wl){const w=wl;wl=null;await w.release()}}catch(e){}};
 
+const askNotify=()=>{try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})}catch(e){}};
+const webNotify=()=>{try{if(!document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;const c=curT(),n=nextT(),title="Time's up: "+(c?c.name:''),body=n?'Next: '+n.name+' ('+dur(n.sec)+')':'That was the last task.';
+  if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,icon:'icons/icon-192.png',tag:'next-ring',renotify:true,requireInteraction:true})).catch(()=>{});else new Notification(title,{body,icon:'icons/icon-192.png',tag:'next-ring'})}catch(e){}};
 const act=async(n,a={})=>{
   if(NATIVE){try{const r=await P[n](a);run=r&&r.run?r.run:null}catch(e){toast('Something went wrong: '+(e.message||e))}}
-  else{Alarm.unlock();if(n!=='start'&&!run)return;W[n](a);ls.set('next.run',run);Alarm.set(!!run&&run.ph==='ring')}
+  else{Alarm.unlock();if(n==='start')askNotify();if(n!=='start'&&!run)return;W[n](a);ls.set('next.run',run);Alarm.set(!!run&&run.ph==='ring')}
   render()};
 const sync=async()=>{if(!NATIVE)return;try{const r=await P.get();run=r&&r.run?r.run:null;render()}catch(e){}};
 
@@ -294,7 +301,7 @@ const render=()=>{renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&ru
 
 let lastT='';
 const tick=()=>{
-  if(!NATIVE&&W.check()){ls.set('next.run',run);Alarm.set(true);render();return}
+  if(!NATIVE&&W.check()){ls.set('next.run',run);Alarm.set(true);webNotify();render();return}
   if(NATIVE&&run&&run.ph==='run'&&now()>run.end+1500&&!tick.s){tick.s=1;sync().finally(()=>setTimeout(()=>{tick.s=0},3000))}
   const T=now(),hm=tod(T),ck=$('#clk');if(ck&&ck.textContent!==hm)ck.textContent=hm;const ok=$('#ovclk');if(ok&&ok.textContent!==hm)ok.textContent=hm;
   let title='Next';
@@ -453,6 +460,8 @@ list.addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h)ret
 const perm=$('#perm');
 const showPerm=s=>{const need=[];if(s&&s.notifications===false)need.push(['notifications','Allow notifications so the alarm can ring']);if(s&&s.fullScreen===false)need.push(['fullScreen','Let the alarm show on the lock screen']);if(s&&s.exact===false)need.push(['exact','Allow exact alarms so it rings on time']);
   perm.innerHTML=need.map(([k,t])=>`<button type="button" class="pill" data-perm="${k}">${t}</button>`).join('');perm.hidden=!need.length};
+if(!NATIVE){document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+  try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude|claudeusercontent/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 if(NATIVE){
   P.addListener('change',r=>{run=r&&r.run?r.run:null;render()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();P.status().then(showPerm).catch(()=>{})}});
