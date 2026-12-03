@@ -35,7 +35,7 @@ public final class Run {
     static final String CH_RING = "ring1";
     static final int N_RUN = 1, N_RING = 2, N_DONE = 3;
     static final long[] VIBE = { 0, 600, 400, 600, 400, 600 };
-    static final int[] COL = { 0xFFFF2FD0, 0xFF22E6FF, 0xFF39FF88, 0xFFFFD23D, 0xFFFF3B4F, 0xFFA74DFF, 0xFFFF8A1F, 0xFF3D7BFF };
+    static final int[] COL = { 0xFFEEF0FF, 0xFFD28CFF, 0xFF8F3DFF, 0xFF6A5CFF, 0xFF4DC3FF, 0xFF9DFF3A, 0xFFFFB020, 0xFFFF8A1F, 0xFFFF1F8E, 0xFFFF2FD0 };
 
     private Run() {}
 
