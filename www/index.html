@@ -79,6 +79,9 @@ svg{display:block}
 .sw i{width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent)}
 .sw b{position:absolute;right:-2px;top:-2px;font:600 10px NextText,Rubik,system-ui,sans-serif;background:#060608;color:#fff;border-radius:8px;padding:0 4px;line-height:15px}
 .lib .sw.on{border-color:rgba(255,255,255,.75)}
+.code{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
+.code b{font:400 20px NextDisp,'Rubik Mono One',system-ui,sans-serif;letter-spacing:.02em;user-select:all}
+.sync .sbtn{margin-bottom:6px}
 .cerr{color:#ffb3bc;font-size:14px;margin:0;min-height:1px}
 .shh button{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center}
 .sopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -195,6 +198,7 @@ svg{display:block}
 <form class="lsave" id="lsave" autocomplete="off"><input id="lsName" maxlength="40" placeholder="Name the current list" aria-label="List name"><button class="pill" type="submit">Save current</button></form>
 <div class="lcards" id="lcards"></div></div></div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Settings"><div class="sh"><div class="shh"><h2>Settings</h2><button type="button" id="shx" aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<h3 class="sht">Sync</h3><div class="sync" id="sync"></div>
 <h3 class="sht">Colours</h3><div class="pals" id="pals"></div>
 <div class="cust" id="cust" hidden><p class="ch">Your palette, in order. Tap a colour to take it out.</p><div class="mine" id="mine"></div><p class="ch">Tap to add</p><div class="lib" id="lib"></div><p class="cerr" id="cerr"></p></div>
 <h3 class="sht">Timer</h3><div class="sopts" id="sopts"></div></div></div></div>
@@ -255,7 +259,7 @@ const saveTasks=()=>{ls.set('next.tasks',tasks);ls.set('next.sample',sample)};
 let lists=ls.get('next.lists',[]);if(!Array.isArray(lists))lists=[];
 let fromList=ls.get('next.from',null),saveDone=null;
 const sig=a=>JSON.stringify(a.map(t=>[t.name,t.sec]));
-const saveLists=()=>{ls.set('next.lists',lists);ls.set('next.from',fromList)};
+const saveLists=()=>{ls.set('next.lists',lists);ls.set('next.from',fromList);if(window.__push)window.__push()};
 const plain=()=>tasks.map(({name,sec,c})=>({name,sec,c}));
 const matchList=()=>tasks.length?lists.find(l=>sig(l.tasks)===sig(tasks)):null;
 const defName=()=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date().getDay()]+' list';
@@ -483,7 +487,7 @@ const frame=t=>{const dt=lastF?Math.min(100,t-lastF):0;lastF=t;
   requestAnimationFrame(frame)};
 const swatch=(c,n)=>`<span class="pst">${c.map(x=>`<i style="--c:${x}"></i>`).join('')}</span>`;
 let custom=pal.id==='custom'&&Array.isArray(pal.cols)?pal.cols.slice():COL.slice();
-const setPal=q=>{pal=q;ls.set('next.pal',pal);COL=palCols(pal);if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render();drawPals()};
+const setPal=q=>{pal=q;ls.set('next.pal',pal);mark('settings');COL=palCols(pal);if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render();drawPals()};
 const drawPals=()=>{
   $('#pals').innerHTML=PALS.map(([k,n,c])=>`<button type="button" class="pb${pal.id===k?' on':''}" data-pal="${k}">${n}${swatch(c)}</button>`).join('')+
     `<button type="button" class="pb${pal.id==='custom'?' on':''}" data-pal="custom">Your own${swatch(custom.length?custom:['#333333'])}</button>`;
@@ -491,14 +495,14 @@ const drawPals=()=>{
   $('#mine').innerHTML=custom.map((c,i)=>`<button type="button" class="sw" data-rm="${i}" aria-label="Remove colour ${i+1}" style="--c:${c}"><i></i><b>${i+1}</b></button>`).join('');
   $('#lib').innerHTML=LIB.map(c=>`<button type="button" class="sw${custom.includes(c)?' on':''}" data-add="${c}" aria-label="Colour ${c}" style="--c:${c}"><i></i></button>`).join('');
   $('#cerr').textContent=pal.id==='custom'&&custom.length<3?'Pick at least 3 colours.':''};
-const openSheet=()=>{drawPals();$('#sopts').innerHTML=STYLES.map(([k,n])=>`<button type="button" class="so${k===tstyle?' on':''}" data-st="${k}"><canvas data-style="${k}" aria-hidden="true"></canvas>${n}</button>`).join('');sheet.hidden=false};
+const openSheet=()=>{drawPals();drawSync();$('#sopts').innerHTML=STYLES.map(([k,n])=>`<button type="button" class="so${k===tstyle?' on':''}" data-st="${k}"><canvas data-style="${k}" aria-hidden="true"></canvas>${n}</button>`).join('');sheet.hidden=false};
 $('#gear').addEventListener('click',openSheet);
 $('#shx').addEventListener('click',()=>{sheet.hidden=true});
 sheet.addEventListener('click',e=>{if(e.target===sheet){sheet.hidden=true;return}
   const pb=e.target.closest('[data-pal]');if(pb){const k=pb.dataset.pal;if(k==='custom'){if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else{pal={id:'custom',cols:custom.slice()};drawPals()}}else setPal({id:k});return}
   const rm=e.target.closest('[data-rm]');if(rm){custom.splice(+rm.dataset.rm,1);if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else drawPals();return}
   const ad=e.target.closest('[data-add]');if(ad){const c=ad.dataset.add,i=custom.indexOf(c);if(i>=0)custom.splice(i,1);else custom.push(c);if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else drawPals();return}
-  const b=e.target.closest('[data-st]');if(!b)return;tstyle=b.dataset.st;ls.set('next.style',tstyle);sheet.querySelectorAll('.so').forEach(x=>x.classList.toggle('on',x===b))});
+  const b=e.target.closest('[data-st]');if(!b)return;tstyle=b.dataset.st;ls.set('next.style',tstyle);mark('settings');sheet.querySelectorAll('.so').forEach(x=>x.classList.toggle('on',x===b))});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!sheet.hidden)sheet.hidden=true;if(!listsEl.hidden)listsEl.hidden=true});
 requestAnimationFrame(frame);
 if(document.fonts)document.fonts.load("400 40px NextDisp").catch(()=>{});
@@ -518,7 +522,7 @@ let undoFn=null,tt=0;
 const toast=(msg,undo)=>{toastEl.innerHTML=`<span>${esc(msg)}</span>${undo?'<button type="button" id="undo">Undo</button>':'<span style="width:10px"></span>'}`;toastEl.hidden=false;undoFn=undo||null;clearTimeout(tt);tt=setTimeout(()=>{toastEl.hidden=true;undoFn=null},5000)};
 toastEl.addEventListener('click',e=>{if(e.target.id==='undo'&&undoFn){undoFn();undoFn=null;toastEl.hidden=true}});
 
-const edited=()=>{sample=false;saveTasks();if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render()};
+const edited=()=>{sample=false;saveTasks();mark('tasks');if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render()};
 const snapshot=()=>{const b=tasks.map(t=>({...t})),s=sample;return()=>{tasks=b;sample=s;edited()}};
 
 list.addEventListener('change',e=>{const li=e.target.closest('li[data-id]');if(!li)return;const t=tasks.find(x=>x.id===li.dataset.id);if(!t)return;
@@ -546,8 +550,8 @@ listsEl.addEventListener('click',e=>{if(e.target===listsEl||e.target.closest('[d
   const ld=e.target.closest('[data-load]');if(ld){const l=lists.find(x=>x.id===ld.dataset.load);if(!l||(run&&run.ph!=='done'))return;
     const u=snapshot(),pf=fromList;tasks=l.tasks.map(t=>({...t,id:uid()}));sample=false;fromList=l.id;saveLists();if(run&&run.ph==='done')act('stop');edited();listsEl.hidden=true;
     toast(`Loaded "${l.name}"`,()=>{fromList=pf;saveLists();u()});return}
-  const dl=e.target.closest('[data-del]');if(dl){const i=lists.findIndex(x=>x.id===dl.dataset.del);if(i<0)return;const [gone]=lists.splice(i,1);if(fromList===gone.id)fromList=null;saveLists();drawLists();
-    toast(`Deleted "${gone.name}"`,()=>{lists.splice(i,0,gone);saveLists();drawLists()})}});
+  const dl=e.target.closest('[data-del]');if(dl){const i=lists.findIndex(x=>x.id===dl.dataset.del);if(i<0)return;const [dead]=lists.splice(i,1);gone[dead.id]=Date.now();ls.set('next.gone',gone);if(fromList===dead.id)fromList=null;saveLists();drawLists();
+    toast(`Deleted "${dead.name}"`,()=>{delete gone[dead.id];ls.set('next.gone',gone);dead.at=Date.now();lists.splice(i,0,dead);saveLists();drawLists()})}});
 $('#add').addEventListener('submit',e=>{e.preventDefault();const n=$('#aName'),d=$('#aDur'),name=n.value.trim();
   if(!name){n.focus();return}
   let s=d.value.trim()?parse(d.value):25*60;if(!s){d.value='';d.placeholder='e.g. 25';d.focus();return}
@@ -576,7 +580,61 @@ if(NATIVE){
   perm.addEventListener('click',e=>{const b=e.target.closest('[data-perm]');if(b)P.request({what:b.dataset.perm}).then(showPerm).catch(()=>{})});
   P.status().then(showPerm).catch(()=>{});sync();
 }
+/* cloud sync: saved lists, the current list and settings live in Supabase under a sync code; a small copy stays here for offline use */
+const SB_URL='',SB_KEY='';
+let cloud=ls.get('next.sync',null),gone=ls.get('next.gone',{}),stamps=ls.get('next.stamps',{tasks:0,settings:0}),syncSt='',syncing=false,again=false,pushT=0;
+const CODE_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode=()=>{const a=new Uint8Array(16);crypto.getRandomValues(a);const s=[...a].map(x=>CODE_ABC[x%32]).join('');return s.match(/.{4}/g).join('-')};
+const normCode=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const sha=async s=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('next:'+s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
+const rpc=async(fn,body)=>{const h={apikey:SB_KEY,'Content-Type':'application/json'};if(!SB_KEY.startsWith('sb_'))h.Authorization='Bearer '+SB_KEY;
+  const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:h,body:JSON.stringify(body)});if(!r.ok)throw new Error('sync '+r.status);const t=await r.text();return t?JSON.parse(t):null};
+const mark=k=>{stamps[k]=Date.now();ls.set('next.stamps',stamps);schedulePush()};
+const schedulePush=()=>{if(!cloud)return;clearTimeout(pushT);pushT=setTimeout(doSync,1500)};
+const snap=()=>({v:1,lists,gone,tasks:{at:stamps.tasks,items:tasks.map(({id,name,sec,c})=>({id,name,sec,c})),sample},settings:{at:stamps.settings,pal,style:tstyle}});
+const merge=R=>{if(!R||R.v!==1)return;
+  const G={...gone};for(const [id,t] of Object.entries(R.gone||{}))if(!G[id]||G[id]<t)G[id]=t;
+  const m=new Map();for(const l of [...lists,...(R.lists||[])]){if(!l||!l.id)continue;const o=m.get(l.id);if(!o||(l.at||0)>(o.at||0))m.set(l.id,l)}
+  lists=[...m.values()].filter(l=>!(G[l.id]&&G[l.id]>=(l.at||0))).sort((a,b)=>(b.at||0)-(a.at||0));gone=G;
+  if(R.tasks&&R.tasks.at>stamps.tasks&&Array.isArray(R.tasks.items)&&!(run&&run.ph!=='done')){tasks=R.tasks.items.map(t=>({...t}));sample=!!R.tasks.sample;stamps.tasks=R.tasks.at;ls.set('next.tasks',tasks);ls.set('next.sample',sample)}
+  if(R.settings&&R.settings.at>stamps.settings){if(R.settings.pal)pal=R.settings.pal;COL=palCols(pal);if(R.settings.style&&STYLES.some(x=>x[0]===R.settings.style))tstyle=R.settings.style;stamps.settings=R.settings.at;ls.set('next.pal',pal);ls.set('next.style',tstyle)}
+  ls.set('next.lists',lists);ls.set('next.gone',gone);ls.set('next.stamps',stamps)};
+const doSync=async()=>{if(!cloud||!SB_URL)return;if(syncing){again=true;return}
+  if(navigator.onLine===false){syncSt='Offline. Changes will sync when you are back online.';drawSync();return}
+  syncing=true;syncSt='Syncing…';drawSync();
+  try{const before=JSON.stringify(snap()),R=await rpc('next_pull',{p_key:cloud.key});merge(R);const S=snap();
+    if(JSON.stringify(S)!==JSON.stringify(R))await rpc('next_push',{p_key:cloud.key,p_data:S});
+    cloud.last=Date.now();ls.set('next.sync',cloud);syncSt='Synced at '+tod(cloud.last);
+    if(JSON.stringify(snap())!==before){render();if(!listsEl.hidden)drawLists();if(!sheet.hidden)drawPals()}}
+  catch(e){syncSt="Can't reach the sync server right now. Your changes are kept here and will sync later."}
+  syncing=false;drawSync();if(again){again=false;schedulePush()}};
+const drawSync=()=>{const el=$('#sync');if(!el)return;if(!SB_URL){el.innerHTML='<p class="ch">Cloud sync is being set up.</p>';return}
+  el.innerHTML=cloud?`<p class="ch">Your sync code. Type it on your other devices to get the same lists and settings. Anyone with this code can see them, so keep it to yourself.</p>
+    <div class="code"><b>${esc(cloud.code)}</b><button class="link" type="button" data-sync="copy">Copy</button></div>
+    <p class="ch">${esc(syncSt||(cloud.last?'Synced at '+tod(cloud.last):''))}</p>
+    <div class="sbtn"><button class="pill" type="button" data-sync="now" style="--c:${COL[0]}">Sync now</button><button class="link" type="button" data-sync="off">Turn off on this device</button></div>`
+  :`<p class="ch">Keep your lists and settings in the cloud and use them on your other devices.</p>
+    <div class="sbtn"><button class="pill" type="button" data-sync="on" style="--c:${COL[0]}">Turn on cloud</button><button class="link" type="button" data-sync="have">I have a code</button></div>
+    <form class="lsave" id="codeF" hidden autocomplete="off"><input id="codeIn" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" spellcheck="false" aria-label="Sync code"><button class="pill" type="submit">Connect</button></form>
+    <p class="cerr" id="syncErr"></p>`};
+const syncClick=async e=>{const b=e.target.closest('[data-sync]');if(!b)return;const k=b.dataset.sync;
+  if(k==='have'){const f=$('#codeF');f.hidden=false;$('#codeIn').focus();return}
+  if(k==='on'){const code=newCode();cloud={code,key:await sha(normCode(code)),last:0};ls.set('next.sync',cloud);stamps.tasks=stamps.tasks||Date.now();stamps.settings=stamps.settings||Date.now();ls.set('next.stamps',stamps);drawSync();doSync();return}
+  if(k==='copy'){try{await navigator.clipboard.writeText(cloud.code);toast('Code copied')}catch(x){toast('Select the code to copy it')}return}
+  if(k==='now'){doSync();return}
+  if(k==='off'){cloud=null;ls.set('next.sync',null);syncSt='';drawSync();toast('Sync is off on this device. Your lists stay here.')}};
+const syncSubmit=async e=>{if(e.target.id!=='codeF')return;e.preventDefault();const raw=normCode($('#codeIn').value),err=$('#syncErr');
+  if(raw.length!==16||[...raw].some(ch=>!CODE_ABC.includes(ch))){err.textContent='A sync code has 16 letters and numbers, like K7QX-M2PA-9RTD-HV3N.';return}
+  err.textContent='Checking…';const key=await sha(raw);
+  try{const R=await rpc('next_pull',{p_key:key});if(!R){err.textContent='Nothing is saved under this code. Check it and try again.';return}
+    cloud={code:raw.match(/.{4}/g).join('-'),key,last:0};ls.set('next.sync',cloud);merge(R);render();drawPals();drawSync();doSync();toast('Synced with your other devices')}
+  catch(x){err.textContent="Can't reach the sync server. Check your connection and try again."}};
+window.__push=schedulePush;
+window.addEventListener('online',()=>doSync());
+setInterval(()=>{if(cloud&&!document.hidden)doSync()},90000);
+sheet.addEventListener('click',syncClick);sheet.addEventListener('submit',syncSubmit);
 render();
+doSync();
 }
 </script>
 </body>
