@@ -9,6 +9,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.RingtoneManager;
@@ -35,7 +36,7 @@ public final class Run {
     static final String CH_RING = "ring1";
     static final int N_RUN = 1, N_RING = 2, N_DONE = 3;
     static final long[] VIBE = { 0, 600, 400, 600, 400, 600 };
-    static final int[] COL = { 0xFFEEF0FF, 0xFFD28CFF, 0xFF8F3DFF, 0xFF6A5CFF, 0xFF4DC3FF, 0xFF9DFF3A, 0xFFFFB020, 0xFFFF8A1F, 0xFFFF1F8E, 0xFFFF2FD0 };
+    static final int[] COL = { 0xFFFFB020, 0xFFFF8A1F, 0xFFFF5E3A, 0xFFFF2A6D, 0xFFFF1F8E, 0xFFE83AD6, 0xFFB84DFF, 0xFF8F3DFF };
 
     private Run() {}
 
@@ -96,6 +97,14 @@ public final class Run {
     }
 
     static int color(JSONObject t) {
+        String hex = t == null ? "" : t.optString("col", "");
+        if (hex.startsWith("#")) {
+            try {
+                return Color.parseColor(hex);
+            } catch (IllegalArgumentException ignored) {
+                // fall back to the built-in palette
+            }
+        }
         int i = t == null ? 0 : t.optInt("c", 0);
         return COL[((i % COL.length) + COL.length) % COL.length];
     }
@@ -108,6 +117,7 @@ public final class Run {
         l.put("plan", c != null ? c.optLong("sec") : 0);
         l.put("act", Math.round(a / 1000.0));
         l.put("c", c != null ? c.optInt("c", 0) : 0);
+        if (c != null && c.has("col")) l.put("col", c.optString("col"));
         r.getJSONArray("log").put(l);
         String id = curId(r);
         if (id != null) r.getJSONArray("done").put(id);

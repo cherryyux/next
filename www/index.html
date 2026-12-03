@@ -66,6 +66,20 @@ svg{display:block}
 @media(min-width:720px){.sheet{align-items:center}.sh{border-radius:22px}}
 .shh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .shh h2{font:600 20px NextText,Rubik,system-ui,sans-serif;margin:0}
+.sht{font:500 15px NextText,Rubik,system-ui,sans-serif;color:var(--mute);margin:18px 2px 10px}
+.pals{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pb{border:1px solid var(--edge);background:rgba(255,255,255,.03);border-radius:16px;padding:12px;display:grid;gap:10px;text-align:left;font-weight:500;font-size:14px}
+.pb.on{border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.07)}
+.pst{display:flex;gap:3px;height:8px}
+.pst i{flex:1;border-radius:4px;background:var(--c);box-shadow:0 0 6px color-mix(in srgb,var(--c) 50%,transparent)}
+.cust{margin-top:12px;padding:14px;border:1px solid var(--edge);border-radius:16px;background:rgba(255,255,255,.03)}
+.ch{color:var(--mute);font-size:14px;margin:0 0 10px}
+.mine,.lib{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.sw{width:40px;height:40px;border-radius:50%;border:2px solid transparent;background:none;padding:0;display:grid;place-items:center;position:relative}
+.sw i{width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent)}
+.sw b{position:absolute;right:-2px;top:-2px;font:600 10px NextText,Rubik,system-ui,sans-serif;background:#060608;color:#fff;border-radius:8px;padding:0 4px;line-height:15px}
+.lib .sw.on{border-color:rgba(255,255,255,.75)}
+.cerr{color:#ffb3bc;font-size:14px;margin:0;min-height:1px}
 .shh button{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center}
 .sopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .so{border:1px solid var(--edge);background:rgba(255,255,255,.03);border-radius:16px;padding:8px;display:grid;gap:6px;text-align:left;font-weight:500;font-size:14px}
@@ -157,7 +171,10 @@ svg{display:block}
   </main>
 </div>
 <div class="ov" id="ov" hidden role="alertdialog" aria-label="Time's up"></div>
-<div class="sheet" id="sheet" hidden role="dialog" aria-label="Settings"><div class="sh"><div class="shh"><h2>Timer style</h2><button type="button" id="shx" aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="sopts" id="sopts"></div></div></div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-label="Settings"><div class="sh"><div class="shh"><h2>Settings</h2><button type="button" id="shx" aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<h3 class="sht">Colours</h3><div class="pals" id="pals"></div>
+<div class="cust" id="cust" hidden><p class="ch">Your palette, in order. Tap a colour to take it out.</p><div class="mine" id="mine"></div><p class="ch">Tap to add</p><div class="lib" id="lib"></div><p class="cerr" id="cerr"></p></div>
+<h3 class="sht">Timer</h3><div class="sopts" id="sopts"></div></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <script src="vendor/capacitor.js"></script>
 <script>
@@ -193,8 +210,16 @@ const I={
 };
 
 /* tasks */
-const COL=['#eef0ff','#d28cff','#8f3dff','#6a5cff','#4dc3ff','#9dff3a','#ffb020','#ff8a1f','#ff1f8e','#ff2fd0'];
+const PALS=[['sunset','Sunset',['#ffb020','#ff8a1f','#ff5e3a','#ff2a6d','#ff1f8e','#e83ad6','#b84dff','#8f3dff']],
+  ['neon','Neon',['#eef0ff','#d28cff','#8f3dff','#6a5cff','#4dc3ff','#9dff3a','#ffb020','#ff8a1f','#ff1f8e','#ff2fd0']],
+  ['ice','Ice',['#eef0ff','#bfe3ff','#4dc3ff','#3d7bff','#6a5cff','#a78bff']],
+  ['acid','Acid',['#d4ff3a','#9dff3a','#39ff88','#3dffc8','#22e6ff','#eef0ff']]];
+const LIB=['#ffb020','#ff8a1f','#ff5e3a','#ff2a6d','#ff1f8e','#e83ad6','#b84dff','#8f3dff','#ff2fd0','#ff5c8a','#ff3b4f','#ff6b4a','#ffd23d','#d4ff3a','#9dff3a','#39ff88','#3dffc8','#22e6ff','#4dc3ff','#3d7bff','#6a5cff','#a74dff','#d28cff','#eef0ff'];
+let pal=ls.get('next.pal',{id:'sunset'});
+const palCols=q=>q&&q.id==='custom'&&Array.isArray(q.cols)&&q.cols.length>=3?q.cols:(PALS.find(x=>x[0]===(q&&q.id))||PALS[0])[2];
+let COL=palCols(pal);
 const colOf=t=>COL[((t&&t.c)|0)%COL.length];
+const qOut=()=>tasks.map(t=>({...t,col:colOf(t)}));
 const SAMPLE=[['Inbox and messages',15],['Client site fixes',45],['Break',10],['Practice set',30],['Stretch',10]];
 let tasks=ls.get('next.tasks',null),sample=ls.get('next.sample',false);
 if(!Array.isArray(tasks)){tasks=SAMPLE.map(([n,m],i)=>({id:uid(),name:n,sec:m*60,c:i}));sample=true}
@@ -407,17 +432,31 @@ const frame=t=>{const dt=lastF?Math.min(100,t-lastF):0;lastF=t;
     paint(el,tstyle,{r:Math.min(1,Math.max(0,rem/run.len)),tx:clock(rem),name:c?c.name:'',sub:run.ph==='run'?'ends at '+tod(run.end):ready?'ready, '+dur(Math.round(run.len/1e3)):'paused',col:c?colOf(c):COL[0],dim:run.ph==='pause',ang,t:now(),wv:waveOf(c?c.id:'x')})}
   if(!sheet.hidden){const r=1-(t%24000)/24000;sheet.querySelectorAll('canvas[data-style]').forEach((cv,i)=>paint(cv,cv.dataset.style,{r,tx:clock(r*1500e3),name:'Client site fixes',sub:'ends at 21:40',col:COL[(i+1)%COL.length],dim:false,ang:t/1800*Math.PI*2,t,wv:waveOf('demo'+i)}))}
   requestAnimationFrame(frame)};
-const openSheet=()=>{$('#sopts').innerHTML=STYLES.map(([k,n])=>`<button type="button" class="so${k===tstyle?' on':''}" data-st="${k}"><canvas data-style="${k}" aria-hidden="true"></canvas>${n}</button>`).join('');sheet.hidden=false};
+const swatch=(c,n)=>`<span class="pst">${c.map(x=>`<i style="--c:${x}"></i>`).join('')}</span>`;
+let custom=pal.id==='custom'&&Array.isArray(pal.cols)?pal.cols.slice():COL.slice();
+const setPal=q=>{pal=q;ls.set('next.pal',pal);COL=palCols(pal);if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render();drawPals()};
+const drawPals=()=>{
+  $('#pals').innerHTML=PALS.map(([k,n,c])=>`<button type="button" class="pb${pal.id===k?' on':''}" data-pal="${k}">${n}${swatch(c)}</button>`).join('')+
+    `<button type="button" class="pb${pal.id==='custom'?' on':''}" data-pal="custom">Your own${swatch(custom.length?custom:['#333333'])}</button>`;
+  const ed=$('#cust');ed.hidden=pal.id!=='custom';
+  $('#mine').innerHTML=custom.map((c,i)=>`<button type="button" class="sw" data-rm="${i}" aria-label="Remove colour ${i+1}" style="--c:${c}"><i></i><b>${i+1}</b></button>`).join('');
+  $('#lib').innerHTML=LIB.map(c=>`<button type="button" class="sw${custom.includes(c)?' on':''}" data-add="${c}" aria-label="Colour ${c}" style="--c:${c}"><i></i></button>`).join('');
+  $('#cerr').textContent=pal.id==='custom'&&custom.length<3?'Pick at least 3 colours.':''};
+const openSheet=()=>{drawPals();$('#sopts').innerHTML=STYLES.map(([k,n])=>`<button type="button" class="so${k===tstyle?' on':''}" data-st="${k}"><canvas data-style="${k}" aria-hidden="true"></canvas>${n}</button>`).join('');sheet.hidden=false};
 $('#gear').addEventListener('click',openSheet);
 $('#shx').addEventListener('click',()=>{sheet.hidden=true});
-sheet.addEventListener('click',e=>{if(e.target===sheet){sheet.hidden=true;return}const b=e.target.closest('[data-st]');if(!b)return;tstyle=b.dataset.st;ls.set('next.style',tstyle);sheet.querySelectorAll('.so').forEach(x=>x.classList.toggle('on',x===b))});
+sheet.addEventListener('click',e=>{if(e.target===sheet){sheet.hidden=true;return}
+  const pb=e.target.closest('[data-pal]');if(pb){const k=pb.dataset.pal;if(k==='custom'){if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else{pal={id:'custom',cols:custom.slice()};drawPals()}}else setPal({id:k});return}
+  const rm=e.target.closest('[data-rm]');if(rm){custom.splice(+rm.dataset.rm,1);if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else drawPals();return}
+  const ad=e.target.closest('[data-add]');if(ad){const c=ad.dataset.add,i=custom.indexOf(c);if(i>=0)custom.splice(i,1);else custom.push(c);if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else drawPals();return}
+  const b=e.target.closest('[data-st]');if(!b)return;tstyle=b.dataset.st;ls.set('next.style',tstyle);sheet.querySelectorAll('.so').forEach(x=>x.classList.toggle('on',x===b))});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden)sheet.hidden=true});
 requestAnimationFrame(frame);
 if(document.fonts)document.fonts.load("400 40px NextDisp").catch(()=>{});
 
 /* actions */
 const onAct=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
-  if(a==='start'){if(tasks.length)act('start',{queue:tasks.map(t=>({...t}))});return}
+  if(a==='start'){if(tasks.length)act('start',{queue:qOut()});return}
   if(a==='stop'&&b.id==='stopB'&&!stopArm){stopArm=1;const l=b.querySelector('.lb');l.textContent='Sure?';b.classList.add('warn');setTimeout(()=>{if(stopArm&&b.isConnected){stopArm=0;l.textContent='Stop';b.classList.remove('warn')}},3000);return}
   if(a==='extend'){act('extend',{sec:300});return}
   act(a)};
@@ -427,7 +466,7 @@ let undoFn=null,tt=0;
 const toast=(msg,undo)=>{toastEl.innerHTML=`<span>${esc(msg)}</span>${undo?'<button type="button" id="undo">Undo</button>':'<span style="width:10px"></span>'}`;toastEl.hidden=false;undoFn=undo||null;clearTimeout(tt);tt=setTimeout(()=>{toastEl.hidden=true;undoFn=null},5000)};
 toastEl.addEventListener('click',e=>{if(e.target.id==='undo'&&undoFn){undoFn();undoFn=null;toastEl.hidden=true}});
 
-const edited=()=>{sample=false;saveTasks();if(run&&run.ph!=='done')act('queue',{queue:tasks.map(t=>({...t}))});else render()};
+const edited=()=>{sample=false;saveTasks();if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render()};
 const snapshot=()=>{const b=tasks.map(t=>({...t})),s=sample;return()=>{tasks=b;sample=s;edited()}};
 
 list.addEventListener('change',e=>{const li=e.target.closest('li[data-id]');if(!li)return;const t=tasks.find(x=>x.id===li.dataset.id);if(!t)return;
