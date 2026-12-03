@@ -35,6 +35,8 @@ public final class Run {
     static final String CH_RUN = "run";
     static final String CH_RING = "ring1";
     static final int N_RUN = 1, N_RING = 2, N_DONE = 3;
+    /** After this long past the end, the app greets you instead of ringing. */
+    static final long STALE_MS = 15 * 60 * 1000L;
     static final long[] VIBE = { 0, 600, 400, 600, 400, 600 };
     static final int[] COL = { 0xFFFFB020, 0xFFFF8A1F, 0xFFFF5E3A, 0xFFFF2A6D, 0xFFFF1F8E, 0xFFE83AD6, 0xFFB84DFF, 0xFF8F3DFF };
 
@@ -207,6 +209,18 @@ public final class Run {
                         }
                     }
                     break;
+                case "redo":
+                    if (!"done".equals(ph)) {
+                        JSONObject c = cur(r);
+                        long len = (c != null ? c.optLong("sec") : 0) * 1000L;
+                        r.put("ph", "run");
+                        r.put("end", t + len);
+                        r.put("seg", t);
+                        r.put("acc", 0);
+                        r.put("len", len);
+                        r.put("ring", 0);
+                    }
+                    break;
                 case "stop":
                     r = null;
                     break;
@@ -338,14 +352,23 @@ public final class Run {
 
     /** Makes alarms and notifications match the saved state. */
     static void sync(Context c, JSONObject r) {
+        sync(c, r, true);
+    }
+
+    static boolean stale(JSONObject r) {
+        return r != null && "ring".equals(r.optString("ph")) && now() - r.optLong("ring") > STALE_MS;
+    }
+
+    /** alert=false keeps an alarm that is already showing from starting over (the app just opened). */
+    static void sync(Context c, JSONObject r, boolean alert) {
         channels(c);
         String ph = r == null ? "" : r.optString("ph");
         if ("run".equals(ph)) schedule(c, r.optLong("end"));
         else unschedule(c);
-        if (!"ring".equals(ph)) cancel(c, N_RING);
+        if (!"ring".equals(ph) || stale(r)) cancel(c, N_RING);
         if ("run".equals(ph) || "pause".equals(ph)) post(c, N_RUN, runNote(c, r));
         else cancel(c, N_RUN);
-        if ("ring".equals(ph)) post(c, N_RING, ringNote(c, r));
+        if ("ring".equals(ph) && alert && !stale(r)) post(c, N_RING, ringNote(c, r));
         if (!"done".equals(ph)) cancel(c, N_DONE);
     }
 
@@ -414,6 +437,7 @@ public final class Run {
             .setFullScreenIntent(full, true)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
             .setTimeoutAfter(10 * 60 * 1000L)
             .setSound(alarmSound(), AudioManager.STREAM_ALARM)
             .setVibrate(VIBE);

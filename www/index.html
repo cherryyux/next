@@ -151,6 +151,8 @@ svg{display:block}
 .ov{position:fixed;inset:0;z-index:10;background:rgba(6,6,8,.9);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:max(24px,env(safe-area-inset-top),var(--safe-area-inset-top,0px)) 24px max(24px,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px));overflow:hidden}
 .ov::before{content:"";position:absolute;inset:-20%;background:radial-gradient(45% 40% at 50% 42%,color-mix(in srgb,var(--c) 26%,transparent),transparent 70%);animation:breathe 1.8s ease-in-out infinite;pointer-events:none}
 .ov>*{position:relative}
+.ov.away::before{animation:none;opacity:.45}
+.ov.away h2{animation:none;font-size:clamp(30px,8vw,44px)}
 .ov p{margin:0}
 .ovk{font:400 26px NextDisp,'Rubik Mono One',system-ui,sans-serif;color:var(--mute)}
 .ov h2{font:400 clamp(44px,12vw,72px)/1.05 NextDisp,'Rubik Mono One',system-ui,sans-serif;margin:0;text-wrap:balance;overflow-wrap:anywhere;max-width:12em;animation:buzz 3.1s infinite}
@@ -266,6 +268,8 @@ const P=NATIVE?CAP.registerPlugin('NextTimer'):null;
 let run=NATIVE?null:ls.get('next.run',null);
 const curT=()=>run&&run.q.find(t=>t.id===run.cur);
 const nextT=()=>run&&run.q.find(t=>t.id!==run.cur&&!run.done.includes(t.id));
+const STALE=15*60*1e3;
+const isStale=()=>!!run&&run.ph==='ring'&&now()-run.ring>STALE;
 const W={
   start({queue}){const t=queue[0];run={q:queue,cur:t.id,ph:'run',end:now()+t.sec*1e3,seg:now(),acc:0,left:0,len:t.sec*1e3,ring:0,done:[],log:[],t0:now(),t1:0}},
   pause(){if(run.ph==='run'){run.left=run.end-now();run.acc+=now()-run.seg;run.ph='pause'}},
@@ -274,6 +278,7 @@ const W={
   next(){const c=curT(),a=run.acc+(run.ph==='run'?now()-run.seg:0);run.log.push({name:c.name,plan:c.sec,act:Math.round(a/1e3),c:c.c});run.done.push(c.id);const n=nextT();
     if(n){run.cur=n.id;run.ph='run';run.end=now()+n.sec*1e3;run.seg=now();run.acc=0;run.len=n.sec*1e3;run.ring=0}else{run.cur=null;run.ph='done';run.t1=now()}},
   hold(){W.next();if(run.ph==='run'){run.left=run.len;run.acc=0;run.ph='pause'}},
+  redo(){const c=curT();if(!c||run.ph==='done')return;run.ph='run';run.end=now()+c.sec*1e3;run.seg=now();run.acc=0;run.len=c.sec*1e3;run.ring=0},
   stop(){run=null},
   queue({queue}){if(!run||run.ph==='done')return;const c=curT();run.q=queue.some(t=>t.id===run.cur)?queue:[c,...queue]},
   check(){if(run&&run.ph==='run'&&now()>=run.end){run.acc+=run.end-run.seg;run.ring=run.end;run.ph='ring';return true}return false}
@@ -294,7 +299,7 @@ const webNotify=()=>{try{if(!document.hidden||!('Notification' in window)||Notif
   if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,icon:'icons/icon-192.png',tag:'next-ring',renotify:true,requireInteraction:true})).catch(()=>{});else new Notification(title,{body,icon:'icons/icon-192.png',tag:'next-ring'})}catch(e){}};
 const act=async(n,a={})=>{
   if(NATIVE){try{const r=await P[n](a);run=r&&r.run?r.run:null}catch(e){toast('Something went wrong: '+(e.message||e))}}
-  else{Alarm.unlock();if(n==='start')askNotify();if(n!=='start'&&!run)return;W[n](a);ls.set('next.run',run);Alarm.set(!!run&&run.ph==='ring')}
+  else{Alarm.unlock();if(n==='start')askNotify();if(n!=='start'&&!run)return;W[n](a);ls.set('next.run',run);Alarm.set(!!run&&run.ph==='ring'&&!isStale())}
   render()};
 const sync=async()=>{if(!NATIVE)return;try{const r=await P.get();run=r&&r.run?r.run:null;render()}catch(e){}};
 
@@ -339,10 +344,14 @@ const renderDeck=()=>{
     <p class="upnext">${n?`Up next: <b>${esc(n.name)}</b>, ${dur(n.sec)}`:'This is the last task'}</p>`;
   stopArm=0;lastCur=run.cur};
 const renderOv=()=>{
-  if(!run||run.ph!=='ring'){ov.hidden=true;ov.innerHTML='';return}
-  const c=curT(),n=nextT();
-  ov.style.setProperty('--c',colOf(c));document.documentElement.style.setProperty('--amb',colOf(c));
-  ov.innerHTML=`<span class="ovclk" id="ovclk">${tod(now())}</span><p class="ovk">Time's up</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over" id="over"></p>
+  if(!run||run.ph!=='ring'){ov.hidden=true;ov.innerHTML='';ov.classList.remove('away');return}
+  const c=curT(),n=nextT(),away=isStale();
+  ov.style.setProperty('--c',colOf(c));document.documentElement.style.setProperty('--amb',colOf(c));ov.classList.toggle('away',away);
+  const top=`<span class="ovclk" id="ovclk">${tod(now())}</span>`;
+  if(away){ov.innerHTML=top+`<p class="ovk">Welcome back</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over">ended at ${tod(run.ring)}</p>
+    ${n?`<button class="ovgo pill" data-a="next" style="--c:${colOf(n)}">Start ${esc(n.name)}<small>${dur(n.sec)}</small></button>`:`<button class="ovgo pill" data-a="next" style="--c:#ffffff">Finish</button>`}
+    <div class="ovrow"><button data-a="redo">Redo this task</button><button data-a="restart">Start the list over</button><button data-a="stop">End session</button></div>`;ov.hidden=false;return}
+  ov.innerHTML=top+`<p class="ovk">Time's up</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over" id="over"></p>
     ${n?`<p class="ovq">Start the next task?</p><button class="ovgo pill" data-a="next" style="--c:${colOf(n)}">Start ${esc(n.name)}<small>${dur(n.sec)}</small></button>
       <div class="ovrow"><button data-a="hold">Not yet</button><button data-a="extend">5 more min</button><button data-a="stop">End session</button></div>`
     :`<p class="ovq">That was the last one.</p><button class="ovgo pill" data-a="next" style="--c:#ffffff">Finish</button><div class="ovrow"><button data-a="extend">5 more min</button></div>`}`;
@@ -365,7 +374,8 @@ const render=()=>{renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&ru
 
 let lastT='';
 const tick=()=>{
-  if(!NATIVE&&W.check()){ls.set('next.run',run);Alarm.set(true);webNotify();render();return}
+  if(!NATIVE&&W.check()){ls.set('next.run',run);const st=isStale();Alarm.set(!st);if(!st)webNotify();render();return}
+  if(isStale()&&!ov.classList.contains('away')){if(!NATIVE)Alarm.set(false);renderOv()}
   if(NATIVE&&run&&run.ph==='run'&&now()>run.end+1500&&!tick.s){tick.s=1;sync().finally(()=>setTimeout(()=>{tick.s=0},3000))}
   const T=now(),hm=tod(T),ck=$('#clk');if(ck&&ck.textContent!==hm)ck.textContent=hm;const ok=$('#ovclk');if(ok&&ok.textContent!==hm)ok.textContent=hm;
   let title='Next';
@@ -500,6 +510,7 @@ const onAct=e=>{const sv=e.target.closest('[data-save]');if(sv){const k=sv.datas
   if(a==='start'){if(tasks.length){saveDone=null;act('start',{queue:qOut()})}return}
   if(a==='stop'&&b.id==='stopB'&&!stopArm){stopArm=1;const l=b.querySelector('.lb');l.textContent='Sure?';b.classList.add('warn');setTimeout(()=>{if(stopArm&&b.isConnected){stopArm=0;l.textContent='Stop';b.classList.remove('warn')}},3000);return}
   if(a==='extend'){act('extend',{sec:300});return}
+  if(a==='restart'){if(tasks.length){saveDone=null;act('start',{queue:qOut()})}return}
   act(a)};
 deck.addEventListener('click',onAct);ov.addEventListener('click',onAct);
 
