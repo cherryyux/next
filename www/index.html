@@ -187,7 +187,7 @@ svg{display:block}
       <form class="add" id="add" autocomplete="off">
         <input id="aName" placeholder="New task" maxlength="80" aria-label="New task name">
         <input id="aDur" placeholder="25 min" aria-label="Duration">
-        <button type="submit" class="pill" id="addB">Add</button>
+        <button type="submit" class="pill" id="addB" style="--c:#ffffff">Add</button>
       </form>
       <p class="hint">Durations: 25 = minutes, also 1h 30, 1:15 or 40s. Tap a colour dot to change it, drag the grip to reorder.</p>
     </section>
@@ -373,7 +373,7 @@ const renderList=()=>{
     <input class="du" value="${dur(t.sec)}" aria-label="Duration of ${esc(t.name)}" ${lock?'disabled':''}>
     <button class="x" type="button" aria-label="Delete ${esc(t.name)}" ${lock?'disabled':''}>${I.x}</button></li>`}).join(''):'<li class="empty">No tasks yet. Add your first one below.</li>';
   $('#sample').hidden=!sample||!tasks.length;
-  $('#clear').hidden=!tasks.length||!!live;$('#addB').style.setProperty('--c',COL[pickCol()])};
+  $('#clear').hidden=!tasks.length||!!live};
 const render=()=>{renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&run.ph==='run');tick()};
 
 let lastT='';
