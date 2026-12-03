@@ -23,13 +23,17 @@ Adres: **https://cherryyux.github.io/next/**
 - İnternetsiz de açılır, güncellemeler kendiliğinden gelir.
 - Alarm sadece sayfa açıkken ve ekran yanıkken çalar; bilgisayarda sekme arkadaysa bildirim gelir. Kilit ekranında çalan alarm için Android APK'yı kullan.
 
-## Eşitleme (Sync)
+## Hesap ve eşitleme
 
-Ayarlar → **Sync** → **Turn on sync** bir kod verir (ör. `K7QX-M2PA-9RTD-HV3N`). Diğer cihazda **I have a code** ile aynı kodu yaz: kayıtlı listeler, o anki liste ve ayarlar (palet, sayaç görünümü) eşitlenir. Çalışan seans ve alarm her cihazda ayrıdır.
+Ayarlar → **Account**: e-posta ve şifreyle hesap aç ya da giriş yap. Kayıtlı listeler, o anki liste ve ayarlar (palet, sayaç görünümü) hesapta durur ve giriş yaptığın her cihazda görünür. Çalışan seans ve alarm her cihazda ayrıdır.
 
-- Veriler Supabase'de (`next` projesi, `next_sync` tablosu). Kodun kendisi gönderilmez; cihaz koddan SHA-256 anahtar üretir.
-- Tabloya doğrudan erişim kapalı (RLS açık, politika yok); app sadece `next_pull` / `next_push` fonksiyonlarını anahtarla çağırabilir. Kurulum SQL'i: `supabase/setup.sql`.
+- Veriler Supabase'de (`next` projesi, `next_user_data` tablosu, kullanıcı başına bir satır). RLS ile herkes sadece kendi satırını görebilir. Kurulum SQL'i: `supabase/setup.sql`.
 - İnternet yokken cihazdaki küçük kopyayla çalışır, internet gelince eşitlenir.
+- Şifre sıfırlama linki siteye (`cherryyux.github.io/next`) döner ve orada yeni şifre belirlenir.
+
+## Güncellemeler
+
+Site ve iPhone'daki web app kendiliğinden güncellenir. APK güncellenmez: yeni sürüm çıkınca app içinde "New version is ready" butonu görünür, dokununca yeni APK iner, üstüne kurulur ve veriler silinmez.
 
 ## Yapı
 

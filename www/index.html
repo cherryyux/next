@@ -79,6 +79,10 @@ svg{display:block}
 .sw i{width:28px;height:28px;border-radius:50%;background:var(--c);box-shadow:0 0 8px color-mix(in srgb,var(--c) 55%,transparent)}
 .sw b{position:absolute;right:-2px;top:-2px;font:600 10px NextText,Rubik,system-ui,sans-serif;background:#060608;color:#fff;border-radius:8px;padding:0 4px;line-height:15px}
 .lib .sw.on{border-color:rgba(255,255,255,.75)}
+.authf{display:grid;gap:8px;margin-bottom:10px}
+.authf input{border:1px solid var(--edge);background:var(--glass);border-radius:14px;min-height:50px;padding:0 12px;font-size:16px;width:100%}
+.authf .pill{justify-self:start}
+.ch b{color:var(--ink);font-weight:500}
 .code{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
 .code b{font:400 20px NextDisp,'Rubik Mono One',system-ui,sans-serif;letter-spacing:.02em;user-select:all}
 .sync .sbtn{margin-bottom:6px}
@@ -198,7 +202,7 @@ svg{display:block}
 <form class="lsave" id="lsave" autocomplete="off"><input id="lsName" maxlength="40" placeholder="Name the current list" aria-label="List name"><button class="pill" type="submit">Save current</button></form>
 <div class="lcards" id="lcards"></div></div></div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Settings"><div class="sh"><div class="shh"><h2>Settings</h2><button type="button" id="shx" aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<h3 class="sht">Sync</h3><div class="sync" id="sync"></div>
+<h3 class="sht">Account</h3><div class="sync" id="sync"></div>
 <h3 class="sht">Colours</h3><div class="pals" id="pals"></div>
 <div class="cust" id="cust" hidden><p class="ch">Your palette, in order. Tap a colour to take it out.</p><div class="mine" id="mine"></div><p class="ch">Tap to add</p><div class="lib" id="lib"></div><p class="cerr" id="cerr"></p></div>
 <h3 class="sht">Timer</h3><div class="sopts" id="sopts"></div></div></div></div>
@@ -572,6 +576,7 @@ list.addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h)ret
 const perm=$('#perm');
 const showPerm=s=>{const need=[];if(s&&s.notifications===false)need.push(['notifications','Allow notifications so the alarm can ring']);if(s&&s.fullScreen===false)need.push(['fullScreen','Let the alarm show on the lock screen']);if(s&&s.exact===false)need.push(['exact','Allow exact alarms so it rings on time']);
   perm.innerHTML=need.map(([k,t])=>`<button type="button" class="pill" data-perm="${k}">${t}</button>`).join('');perm.hidden=!need.length};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&window.__push)window.__push()});
 if(!NATIVE){document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
   try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!/claude|claudeusercontent/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 if(NATIVE){
@@ -579,18 +584,26 @@ if(NATIVE){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();P.status().then(showPerm).catch(()=>{})}});
   perm.addEventListener('click',e=>{const b=e.target.closest('[data-perm]');if(b)P.request({what:b.dataset.perm}).then(showPerm).catch(()=>{})});
   P.status().then(showPerm).catch(()=>{});sync();
+  /* tell the user when a newer APK is on GitHub */
+  (async()=>{try{const mine=(await (await fetch('version.json',{cache:'no-store'})).json()).build;const r=await fetch('https://api.github.com/repos/cherryyux/next/releases/latest');if(!r.ok)return;
+    const tag=(await r.json()).tag_name||'',n=+(tag.split('.')[1]||0);if(n>mine){const b=document.createElement('button');b.type='button';b.className='pill';b.textContent=`New version 1.${n} is ready. Tap to download`;
+      b.addEventListener('click',()=>{location.href='https://github.com/cherryyux/next/releases/latest/download/next.apk'});perm.appendChild(b);perm.hidden=false}}catch(e){}})();
 }
-/* cloud sync: saved lists, the current list and settings live in Supabase under a sync code; a small copy stays here for offline use */
+/* account sync: saved lists, the current list and settings live in the user's Supabase account; a small copy stays here for offline use */
 const SB_URL='https://jurswrdikcvtemheszar.supabase.co',SB_KEY='sb_publishable_M3ilDljEZCV7ov4ivw2Idg_YwmyDvcu';
-let cloud=ls.get('next.sync',null),gone=ls.get('next.gone',{}),stamps=ls.get('next.stamps',{tasks:0,settings:0}),syncSt='',syncing=false,again=false,pushT=0;
-const CODE_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const newCode=()=>{const a=new Uint8Array(16);crypto.getRandomValues(a);const s=[...a].map(x=>CODE_ABC[x%32]).join('');return s.match(/.{4}/g).join('-')};
-const normCode=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-const sha=async s=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('next:'+s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')};
-const rpc=async(fn,body)=>{const h={apikey:SB_KEY,'Content-Type':'application/json'};if(!SB_KEY.startsWith('sb_'))h.Authorization='Bearer '+SB_KEY;
-  const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:h,body:JSON.stringify(body)});if(!r.ok)throw new Error('sync '+r.status);const t=await r.text();return t?JSON.parse(t):null};
+const SITE='https://cherryyux.github.io/next/';
+let acct=ls.get('next.auth',null),gone=ls.get('next.gone',{}),stamps=ls.get('next.stamps',{tasks:0,settings:0}),syncSt='',syncing=false,again=false,pushT=0,authMode='in',recovery=null;
+try{localStorage.removeItem('next.sync')}catch(e){}
+const authFetch=async(path,body,tok,method)=>{const h={apikey:SB_KEY,'Content-Type':'application/json'};if(tok)h.Authorization='Bearer '+tok;
+  const r=await fetch(SB_URL+path,{method:method||'POST',headers:h,body:body?JSON.stringify(body):undefined});const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const e=new Error((j&&(j.msg||j.error_description||j.message||j.error_code||j.error))||('HTTP '+r.status));e.status=r.status;e.code=j&&(j.error_code||j.code||j.error);throw e}return j};
+const keep=j=>{acct={at:j.access_token,rt:j.refresh_token,exp:Date.now()+((j.expires_in||3600)*1000),uid:j.user&&j.user.id,email:j.user&&j.user.email};ls.set('next.auth',acct)};
+const token=async()=>{if(!acct)return null;if(Date.now()<acct.exp-60000)return acct.at;
+  try{keep(await authFetch('/auth/v1/token?grant_type=refresh_token',{refresh_token:acct.rt}))}catch(e){if(e.status>=400&&e.status<500){acct=null;ls.set('next.auth',null);syncSt='You were signed out. Sign in again to sync.'}throw e}return acct.at};
+const pull=async()=>{const t=await token();const r=await authFetch(`/rest/v1/next_user_data?select=data&user_id=eq.${encodeURIComponent(acct.uid)}`,null,t,'GET');return r&&r[0]?r[0].data:null};
+const push=async d=>{const t=await token();const r=await fetch(SB_URL+'/rest/v1/next_user_data',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:acct.uid,data:d,updated_at:new Date().toISOString()})});if(!r.ok)throw new Error('push '+r.status)};
 const mark=k=>{stamps[k]=Date.now();ls.set('next.stamps',stamps);schedulePush()};
-const schedulePush=()=>{if(!cloud)return;clearTimeout(pushT);pushT=setTimeout(doSync,1500)};
+const schedulePush=()=>{if(!acct)return;clearTimeout(pushT);pushT=setTimeout(doSync,1500)};
 const snap=()=>({v:1,lists,gone,tasks:{at:stamps.tasks,items:tasks.map(({id,name,sec,c})=>({id,name,sec,c})),sample},settings:{at:stamps.settings,pal,style:tstyle}});
 const merge=R=>{if(!R||R.v!==1)return;
   const G={...gone};for(const [id,t] of Object.entries(R.gone||{}))if(!G[id]||G[id]<t)G[id]=t;
@@ -599,39 +612,58 @@ const merge=R=>{if(!R||R.v!==1)return;
   if(R.tasks&&R.tasks.at>stamps.tasks&&Array.isArray(R.tasks.items)&&!(run&&run.ph!=='done')){tasks=R.tasks.items.map(t=>({...t}));sample=!!R.tasks.sample;stamps.tasks=R.tasks.at;ls.set('next.tasks',tasks);ls.set('next.sample',sample)}
   if(R.settings&&R.settings.at>stamps.settings){if(R.settings.pal)pal=R.settings.pal;COL=palCols(pal);if(R.settings.style&&STYLES.some(x=>x[0]===R.settings.style))tstyle=R.settings.style;stamps.settings=R.settings.at;ls.set('next.pal',pal);ls.set('next.style',tstyle)}
   ls.set('next.lists',lists);ls.set('next.gone',gone);ls.set('next.stamps',stamps)};
-const doSync=async()=>{if(!cloud||!SB_URL)return;if(syncing){again=true;return}
+const doSync=async()=>{if(!acct)return;if(syncing){again=true;return}
   if(navigator.onLine===false){syncSt='Offline. Changes will sync when you are back online.';drawSync();return}
   syncing=true;syncSt='Syncing…';drawSync();
-  try{const before=JSON.stringify(snap()),R=await rpc('next_pull',{p_key:cloud.key});merge(R);const S=snap();
-    if(JSON.stringify(S)!==JSON.stringify(R))await rpc('next_push',{p_key:cloud.key,p_data:S});
-    cloud.last=Date.now();ls.set('next.sync',cloud);syncSt='Synced at '+tod(cloud.last);
+  try{const before=JSON.stringify(snap()),R=await pull();merge(R);const S=snap();
+    if(JSON.stringify(S)!==JSON.stringify(R))await push(S);
+    acct.last=Date.now();ls.set('next.auth',acct);syncSt='Synced at '+tod(acct.last);
     if(JSON.stringify(snap())!==before){render();if(!listsEl.hidden)drawLists();if(!sheet.hidden)drawPals()}}
-  catch(e){syncSt="Can't reach the sync server right now. Your changes are kept here and will sync later."}
+  catch(e){if(acct)syncSt="Can't reach your account right now. Your changes are kept here and will sync later."}
   syncing=false;drawSync();if(again){again=false;schedulePush()}};
-const drawSync=()=>{const el=$('#sync');if(!el)return;if(!SB_URL){el.innerHTML='<p class="ch">Cloud sync is being set up.</p>';return}
-  el.innerHTML=cloud?`<p class="ch">Your sync code. Type it on your other devices to get the same lists and settings. Anyone with this code can see them, so keep it to yourself.</p>
-    <div class="code"><b>${esc(cloud.code)}</b><button class="link" type="button" data-sync="copy">Copy</button></div>
-    <p class="ch">${esc(syncSt||(cloud.last?'Synced at '+tod(cloud.last):''))}</p>
-    <div class="sbtn"><button class="pill" type="button" data-sync="now" style="--c:${COL[0]}">Sync now</button><button class="link" type="button" data-sync="off">Turn off on this device</button></div>`
-  :`<p class="ch">Keep your lists and settings in the cloud and use them on your other devices.</p>
-    <div class="sbtn"><button class="pill" type="button" data-sync="on" style="--c:${COL[0]}">Turn on cloud</button><button class="link" type="button" data-sync="have">I have a code</button></div>
-    <form class="lsave" id="codeF" hidden autocomplete="off"><input id="codeIn" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" spellcheck="false" aria-label="Sync code"><button class="pill" type="submit">Connect</button></form>
-    <p class="cerr" id="syncErr"></p>`};
-const syncClick=async e=>{const b=e.target.closest('[data-sync]');if(!b)return;const k=b.dataset.sync;
-  if(k==='have'){const f=$('#codeF');f.hidden=false;$('#codeIn').focus();return}
-  if(k==='on'){const code=newCode();cloud={code,key:await sha(normCode(code)),last:0};ls.set('next.sync',cloud);stamps.tasks=stamps.tasks||Date.now();stamps.settings=stamps.settings||Date.now();ls.set('next.stamps',stamps);drawSync();doSync();return}
-  if(k==='copy'){try{await navigator.clipboard.writeText(cloud.code);toast('Code copied')}catch(x){toast('Select the code to copy it')}return}
+const drawSync=()=>{const el=$('#sync');if(!el)return;
+  if(recovery){el.innerHTML=`<p class="ch">Choose a new password for your account.</p><form class="authf" id="pwF" autocomplete="on"><input id="pwNew" type="password" autocomplete="new-password" minlength="6" placeholder="New password" aria-label="New password"><button class="pill" type="submit">Save password</button></form><p class="cerr" id="authErr"></p>`;return}
+  if(acct){el.innerHTML=`<p class="ch">Signed in as <b>${esc(acct.email||'')}</b>. Your lists and settings are kept in your account and show up on every device you sign in on.</p>
+    <p class="ch">${esc(syncSt||(acct.last?'Synced at '+tod(acct.last):''))}</p>
+    <div class="sbtn"><button class="pill" type="button" data-acct="now">Sync now</button><button class="link" type="button" data-acct="out">Sign out</button></div>`;return}
+  const up=authMode==='up';
+  el.innerHTML=`<p class="ch">${up?'Create an account to keep your lists and settings safe and use them on all your devices.':'Sign in to keep your lists and settings in your account and use them on all your devices.'}</p>
+    <form class="authf" id="authF" autocomplete="on"><input id="authEmail" type="email" autocomplete="email" placeholder="Email" aria-label="Email" required>
+    <input id="authPw" type="password" autocomplete="${up?'new-password':'current-password'}" placeholder="${up?'Password, at least 6 characters':'Password'}" aria-label="Password" required>
+    <button class="pill" type="submit">${up?'Create account':'Sign in'}</button></form>
+    <p class="cerr" id="authErr">${esc(syncSt&&!acct?syncSt:'')}</p>
+    <div class="sbtn"><button class="link" type="button" data-acct="${up?'toin':'toup'}">${up?'I already have an account':'Create an account'}</button>${up?'':'<button class="link" type="button" data-acct="forgot">Forgot password?</button>'}</div>`};
+const authMsg=e=>{const m=String(e&&e.message||'').toLowerCase(),c=String(e&&e.code||'');
+  if(c==='invalid_credentials'||m.includes('invalid login'))return'Wrong email or password.';
+  if(c==='user_already_exists'||m.includes('already registered'))return'This email already has an account. Sign in instead.';
+  if(c==='email_not_confirmed'||m.includes('not confirmed'))return'Confirm your email first: open the link we sent you, then sign in.';
+  if(c==='weak_password'||m.includes('password should'))return'Pick a longer password, at least 6 characters.';
+  if(c==='over_email_send_rate_limit'||m.includes('rate limit'))return'Too many emails for now. Try again in a while.';
+  if(m.includes('email')&&m.includes('invalid'))return'That email address does not look right.';
+  if(e&&e.status===undefined)return"Can't reach the server. Check your connection and try again.";
+  return'Something went wrong: '+(e&&e.message||'unknown error')};
+const signedIn=async()=>{syncSt='';if(!stamps.tasks&&!sample&&tasks.length)stamps.tasks=Date.now();ls.set('next.stamps',stamps);drawSync();await doSync();toast('Signed in')};
+const syncClick=async e=>{const b=e.target.closest('[data-acct]');if(!b)return;const k=b.dataset.acct;
+  if(k==='toup'||k==='toin'){authMode=k==='toup'?'up':'in';syncSt='';drawSync();return}
   if(k==='now'){doSync();return}
-  if(k==='off'){cloud=null;ls.set('next.sync',null);syncSt='';drawSync();toast('Sync is off on this device. Your lists stay here.')}};
-const syncSubmit=async e=>{if(e.target.id!=='codeF')return;e.preventDefault();const raw=normCode($('#codeIn').value),err=$('#syncErr');
-  if(raw.length!==16||[...raw].some(ch=>!CODE_ABC.includes(ch))){err.textContent='A sync code has 16 letters and numbers, like K7QX-M2PA-9RTD-HV3N.';return}
-  err.textContent='Checking…';const key=await sha(raw);
-  try{const R=await rpc('next_pull',{p_key:key});if(!R){err.textContent='Nothing is saved under this code. Check it and try again.';return}
-    cloud={code:raw.match(/.{4}/g).join('-'),key,last:0};ls.set('next.sync',cloud);merge(R);render();drawPals();drawSync();doSync();toast('Synced with your other devices')}
-  catch(x){err.textContent="Can't reach the sync server. Check your connection and try again."}};
+  if(k==='out'){const t=acct&&acct.at;acct=null;ls.set('next.auth',null);syncSt='';drawSync();if(t)authFetch('/auth/v1/logout',{},t).catch(()=>{});toast('Signed out. Your lists stay on this device.');return}
+  if(k==='forgot'){const em=($('#authEmail').value||'').trim(),err=$('#authErr');if(!em){err.textContent='Type your email above first.';return}
+    try{err.style.color='';await authFetch('/auth/v1/recover?redirect_to='+encodeURIComponent(SITE),{email:em});err.style.color='var(--mute)';err.textContent='If that email has an account, a reset link is on its way.'}catch(x){err.textContent=authMsg(x)}}};
+const syncSubmit=async e=>{const f=e.target;if(f.id!=='authF'&&f.id!=='pwF')return;e.preventDefault();const err=$('#authErr');
+  if(f.id==='pwF'){const pw=$('#pwNew').value;if(pw.length<6){err.textContent='Pick a longer password, at least 6 characters.';return}
+    try{await authFetch('/auth/v1/user',{password:pw},recovery.at,'PUT');keep(recovery.j);recovery=null;await signedIn();toast('Password changed')}catch(x){err.textContent=authMsg(x)}return}
+  const em=$('#authEmail').value.trim(),pw=$('#authPw').value;if(!em||!pw)return;err.style.color='var(--mute)';err.textContent=authMode==='up'?'Creating your account…':'Signing in…';
+  try{if(authMode==='up'){const j=await authFetch('/auth/v1/signup',{email:em,password:pw});if(j&&j.access_token){keep(j);await signedIn()}else{authMode='in';drawSync();$('#authErr').style.color='var(--mute)';$('#authErr').textContent='Almost done: open the link we emailed you, then sign in here.'}}
+    else{keep(await authFetch('/auth/v1/token?grant_type=password',{email:em,password:pw}));await signedIn()}}
+  catch(x){err.style.color='';err.textContent=authMsg(x)}};
+/* a password-reset link opens the site with a recovery token */
+(()=>{const h=new URLSearchParams(location.hash.replace(/^#/,''));if(h.get('type')==='recovery'&&h.get('access_token')){
+  const j={access_token:h.get('access_token'),refresh_token:h.get('refresh_token'),expires_in:+h.get('expires_in')||3600,user:{}};
+  try{const p=JSON.parse(atob(j.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));j.user={id:p.sub,email:p.email}}catch(e){}
+  recovery={at:j.access_token,j};try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}setTimeout(()=>openSheet(),0)}})();
 window.__push=schedulePush;
 window.addEventListener('online',()=>doSync());
-setInterval(()=>{if(cloud&&!document.hidden)doSync()},90000);
+setInterval(()=>{if(acct&&!document.hidden)doSync()},90000);
 sheet.addEventListener('click',syncClick);sheet.addEventListener('submit',syncSubmit);
 render();
 doSync();
