@@ -105,6 +105,24 @@ svg{display:block}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:10px;vertical-align:1px}
 .sumt td.over{color:#fff;font-weight:700}
 .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
+.qa{display:flex;gap:6px}
+.lsave{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:16px}
+.lsave input,.savebox input{border:1px solid var(--edge);background:var(--glass);border-radius:14px;min-height:50px;padding:0 12px;font-size:16px;width:100%}
+.lsave .pill{min-height:50px;padding:0 18px;font-size:15px;--c:#ffffff}
+.lcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.lc{border:1px solid var(--edge);background:rgba(255,255,255,.03);border-radius:16px;padding:14px;display:grid;gap:10px}
+.lc.cur{border-color:rgba(255,255,255,.55)}
+.lct{display:grid;gap:2px}
+.lct b{font-weight:600;font-size:16px;overflow-wrap:anywhere}
+.lct span{color:var(--mute);font-size:14px}
+.lca{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.lca .pill{min-height:44px;padding:0 20px;font-size:15px;--c:#ffffff}
+.lempty{color:var(--mute);margin:4px 2px}
+.savebox{display:grid;gap:10px;padding:14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--edge)}
+.savebox .sq{font-weight:500}
+.sbtn{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sbtn .pill{min-height:46px;padding:0 18px;font-size:15px}
+.saved{color:var(--mute)}
 .qhead h2{font:600 22px NextText,Rubik,system-ui,sans-serif;margin:0}
 .link{border:0;background:none;color:var(--mute);text-decoration:underline;text-underline-offset:3px;padding:10px 4px;font-size:15px}
 #list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
@@ -158,7 +176,7 @@ svg{display:block}
     <section class="deck"><span class="clk" id="clk"></span><button class="gear" id="gear" type="button" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div class="deckin" id="deck"></div></section>
     <section>
       <div class="perm" id="perm" hidden></div>
-      <div class="qhead"><h2>Tasks</h2><button class="link" id="clear" type="button">Clear all</button></div>
+      <div class="qhead"><h2>Tasks</h2><span class="qa"><button class="link" id="listsB" type="button">Lists</button><button class="link" id="clear" type="button">Clear all</button></span></div>
       <ol id="list"></ol>
       <p class="sample" id="sample" hidden>These are sample tasks. Adding your own replaces them.</p>
       <form class="add" id="add" autocomplete="off">
@@ -171,6 +189,9 @@ svg{display:block}
   </main>
 </div>
 <div class="ov" id="ov" hidden role="alertdialog" aria-label="Time's up"></div>
+<div class="sheet" id="lists" hidden role="dialog" aria-label="Saved lists"><div class="sh"><div class="shh"><h2>Lists</h2><button type="button" data-close aria-label="Close lists"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<form class="lsave" id="lsave" autocomplete="off"><input id="lsName" maxlength="40" placeholder="Name the current list" aria-label="List name"><button class="pill" type="submit">Save current</button></form>
+<div class="lcards" id="lcards"></div></div></div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Settings"><div class="sh"><div class="shh"><h2>Settings</h2><button type="button" id="shx" aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <h3 class="sht">Colours</h3><div class="pals" id="pals"></div>
 <div class="cust" id="cust" hidden><p class="ch">Your palette, in order. Tap a colour to take it out.</p><div class="mine" id="mine"></div><p class="ch">Tap to add</p><div class="lib" id="lib"></div><p class="cerr" id="cerr"></p></div>
@@ -222,10 +243,22 @@ const colOf=t=>COL[((t&&t.c)|0)%COL.length];
 const qOut=()=>tasks.map(t=>({...t,col:colOf(t)}));
 const SAMPLE=[['Inbox and messages',15],['Client site fixes',45],['Break',10],['Practice set',30],['Stretch',10]];
 let tasks=ls.get('next.tasks',null),sample=ls.get('next.sample',false);
-if(!Array.isArray(tasks)){tasks=SAMPLE.map(([n,m],i)=>({id:uid(),name:n,sec:m*60,c:i}));sample=true}
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const colOrder=()=>{const n=COL.length;let st=Math.max(1,Math.round(n*.38));while(gcd(st,n)!==1)st++;return Array.from({length:n},(_,i)=>(i*st)%n)};
+const pickCol=()=>{const used=new Set(tasks.map(t=>t.c)),ord=colOrder();for(const i of ord)if(!used.has(i))return i;const last=tasks.length?tasks[tasks.length-1].c:ord[ord.length-1];return ord[(ord.indexOf(last)+1)%ord.length]};
+if(!Array.isArray(tasks)){tasks=[];SAMPLE.forEach(([n,m])=>tasks.push({id:uid(),name:n,sec:m*60,c:pickCol()}));sample=true}
 tasks.forEach((t,i)=>{if(typeof t.c!=='number')t.c=i%COL.length});
-const pickCol=()=>{const used=new Set(tasks.map(t=>t.c));for(let i=0;i<COL.length;i++)if(!used.has(i))return i;return((tasks.length?tasks[tasks.length-1].c:-1)+1)%COL.length};
 const saveTasks=()=>{ls.set('next.tasks',tasks);ls.set('next.sample',sample)};
+/* saved lists */
+let lists=ls.get('next.lists',[]);if(!Array.isArray(lists))lists=[];
+let fromList=ls.get('next.from',null),saveDone=null;
+const sig=a=>JSON.stringify(a.map(t=>[t.name,t.sec]));
+const saveLists=()=>{ls.set('next.lists',lists);ls.set('next.from',fromList)};
+const plain=()=>tasks.map(({name,sec,c})=>({name,sec,c}));
+const matchList=()=>tasks.length?lists.find(l=>sig(l.tasks)===sig(tasks)):null;
+const defName=()=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date().getDay()]+' list';
+const saveAs=name=>{const l={id:uid(),name:name||defName(),tasks:plain(),at:Date.now()};lists.unshift(l);fromList=l.id;saveLists();return l};
+const updateList=(id,name)=>{const l=lists.find(x=>x.id===id);if(!l)return saveAs(name);l.tasks=plain();if(name)l.name=name;l.at=Date.now();lists=[l,...lists.filter(x=>x!==l)];fromList=l.id;saveLists();return l};
 
 /* engine: the web version here, the Android app does the same in NextTimer.java */
 const CAP=window.Capacitor,NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform());
@@ -269,6 +302,11 @@ const sync=async()=>{if(!NATIVE)return;try{const r=await P.get();run=r&&r.run?r.
 const strip=(segs,live)=>`<div class="strip${live?' live':''}">${segs.map(s=>`<span class="seg ${s.cls}" style="flex-grow:${Math.max(s.sec,1)};--c:${s.col}">${s.cls==='cur'?'<i></i>':''}</span>`).join('')}</div>`;
 const total=()=>tasks.reduce((a,t)=>a+t.sec,0);
 let stopArm=0,lastCur=null;
+const saveBox=()=>{if(!tasks.length||saveDone==='no')return'';const m=matchList();
+  if(saveDone==='saved'||m)return`<p class="saved">Saved as "${esc((m||lists.find(l=>l.id===fromList)||{name:''}).name)}". You can load it any time from Lists.</p>`;
+  const src=lists.find(l=>l.id===fromList);
+  return`<div class="savebox"><p class="sq">Save this list for next time?</p><input id="saveName" maxlength="40" placeholder="Morning routine" value="${src?esc(src.name):''}" aria-label="List name">
+    <div class="sbtn">${src?`<button class="pill" data-save="update" style="--c:${COL[0]}">Update "${esc(src.name)}"</button><button class="pill" data-save="new" style="--c:#ffffff">Save as new</button>`:`<button class="pill" data-save="new" style="--c:${COL[0]}">Save list</button>`}<button class="link" data-save="no">No thanks</button></div></div>`};
 const renderDeck=()=>{
   const ph=run?run.ph:'idle';
   deck.classList.toggle('paused',ph==='pause');
@@ -284,6 +322,7 @@ const renderDeck=()=>{
     deck.innerHTML=`<p class="now">Finished at ${tod(run.t1)}</p><h2 class="tname">All done</h2>
       <div class="big"><b class="num neon">${ac>=3600?Math.floor(ac/3600)+'<i class="k">:</i>'+pad(Math.floor(ac%3600/60)):ac>=60?Math.round(ac/60):ac}</b><span class="unit">${ac>=3600?'hours':ac>=60?'minutes':'seconds'} spent, ${dur(pl)} planned</span></div>
       <table class="sumt"><thead><tr><th>Task</th><th>Plan</th><th>Actual</th></tr></thead><tbody>${L.map(l=>`<tr><td><i class="dot" style="--c:${colOf(l)}"></i>${esc(l.name)}</td><td>${dur(l.plan)}</td><td class="${l.act>l.plan+59?'over':''}">${dur(l.act)}</td></tr>`).join('')}</tbody></table>
+      ${saveBox()}
       <button class="pill go" data-a="stop">Back to the list</button>`;return}
   const c=curT(),n=nextT(),ready=ph==='pause'&&run.acc===0&&run.left===run.len;
   const segs=run.q.map(t=>({sec:t.sec,col:colOf(t),cls:t.id===run.cur?'cur':run.done.includes(t.id)?'done':''}));
@@ -450,13 +489,15 @@ sheet.addEventListener('click',e=>{if(e.target===sheet){sheet.hidden=true;return
   const rm=e.target.closest('[data-rm]');if(rm){custom.splice(+rm.dataset.rm,1);if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else drawPals();return}
   const ad=e.target.closest('[data-add]');if(ad){const c=ad.dataset.add,i=custom.indexOf(c);if(i>=0)custom.splice(i,1);else custom.push(c);if(custom.length>=3)setPal({id:'custom',cols:custom.slice()});else drawPals();return}
   const b=e.target.closest('[data-st]');if(!b)return;tstyle=b.dataset.st;ls.set('next.style',tstyle);sheet.querySelectorAll('.so').forEach(x=>x.classList.toggle('on',x===b))});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden)sheet.hidden=true});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!sheet.hidden)sheet.hidden=true;if(!listsEl.hidden)listsEl.hidden=true});
 requestAnimationFrame(frame);
 if(document.fonts)document.fonts.load("400 40px NextDisp").catch(()=>{});
 
 /* actions */
-const onAct=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
-  if(a==='start'){if(tasks.length)act('start',{queue:qOut()});return}
+const onAct=e=>{const sv=e.target.closest('[data-save]');if(sv){const k=sv.dataset.save,nm=(($('#saveName')||{}).value||'').trim();
+    if(k==='no')saveDone='no';else{const l=k==='update'?updateList(fromList,nm):saveAs(nm);saveDone='saved';toast(`Saved "${l.name}"`)}renderDeck();return}
+  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='start'){if(tasks.length){saveDone=null;act('start',{queue:qOut()})}return}
   if(a==='stop'&&b.id==='stopB'&&!stopArm){stopArm=1;const l=b.querySelector('.lb');l.textContent='Sure?';b.classList.add('warn');setTimeout(()=>{if(stopArm&&b.isConnected){stopArm=0;l.textContent='Stop';b.classList.remove('warn')}},3000);return}
   if(a==='extend'){act('extend',{sec:300});return}
   act(a)};
@@ -478,7 +519,24 @@ list.addEventListener('focusout',()=>{setTimeout(()=>{if(listDirty&&!list.contai
 list.addEventListener('click',e=>{const st=e.target.closest('.st');if(st){const t=tasks.find(v=>v.id===st.closest('li').dataset.id);if(t){t.c=(t.c+1)%COL.length;edited()}return}
   const x=e.target.closest('.x');if(!x)return;const id=x.closest('li').dataset.id,t=tasks.find(v=>v.id===id);if(!t)return;
   const u=snapshot();tasks=tasks.filter(v=>v.id!==id);edited();toast(`Deleted "${t.name}"`,u)});
-$('#clear').addEventListener('click',()=>{const u=snapshot();tasks=[];sample=false;edited();toast('List cleared',u)});
+$('#clear').addEventListener('click',()=>{const u=snapshot();tasks=[];sample=false;fromList=null;saveLists();edited();toast('List cleared',u)});
+/* lists sheet */
+const listsEl=$('#lists');
+const drawLists=()=>{const live=run&&run.ph!=='done',m=matchList();
+  $('#lcards').innerHTML=lists.length?lists.map(l=>{const T=l.tasks.reduce((a,t)=>a+t.sec,0);return`<div class="lc${m&&m.id===l.id?' cur':''}"><div class="lct"><b>${esc(l.name)}</b><span>${l.tasks.length} task${l.tasks.length===1?'':'s'}, ${dur(T)}</span></div>
+    <div class="strip">${l.tasks.map(t=>`<span class="seg" style="flex-grow:${Math.max(t.sec,1)};--c:${colOf(t)}"></span>`).join('')}</div>
+    <div class="lca">${m&&m.id===l.id?'<span class="saved">In use</span>':`<button class="pill" type="button" data-load="${esc(l.id)}" ${live?'disabled':''}>Load</button>`}<button class="link" type="button" data-del="${esc(l.id)}">Delete</button></div></div>`}).join('')
+    :'<p class="lempty">No saved lists yet. Save the current one above, or say yes when a session ends.</p>';
+  if(live)$('#lcards').insertAdjacentHTML('afterbegin','<p class="lempty" style="grid-column:1/-1">Stop the running session to load another list.</p>')};
+$('#listsB').addEventListener('click',()=>{const src=lists.find(l=>l.id===fromList);$('#lsName').value=src&&!matchList()?src.name:'';drawLists();listsEl.hidden=false});
+$('#lsave').addEventListener('submit',e=>{e.preventDefault();if(!tasks.length){toast('Add some tasks first');return}const nm=$('#lsName').value.trim(),src=lists.find(l=>l.id===fromList);
+  const l=src&&nm===src.name?updateList(src.id,nm):saveAs(nm);$('#lsName').value='';drawLists();toast(`Saved "${l.name}"`);if(run&&run.ph==='done')renderDeck()});
+listsEl.addEventListener('click',e=>{if(e.target===listsEl||e.target.closest('[data-close]')){listsEl.hidden=true;return}
+  const ld=e.target.closest('[data-load]');if(ld){const l=lists.find(x=>x.id===ld.dataset.load);if(!l||(run&&run.ph!=='done'))return;
+    const u=snapshot(),pf=fromList;tasks=l.tasks.map(t=>({...t,id:uid()}));sample=false;fromList=l.id;saveLists();if(run&&run.ph==='done')act('stop');edited();listsEl.hidden=true;
+    toast(`Loaded "${l.name}"`,()=>{fromList=pf;saveLists();u()});return}
+  const dl=e.target.closest('[data-del]');if(dl){const i=lists.findIndex(x=>x.id===dl.dataset.del);if(i<0)return;const [gone]=lists.splice(i,1);if(fromList===gone.id)fromList=null;saveLists();drawLists();
+    toast(`Deleted "${gone.name}"`,()=>{lists.splice(i,0,gone);saveLists();drawLists()})}});
 $('#add').addEventListener('submit',e=>{e.preventDefault();const n=$('#aName'),d=$('#aDur'),name=n.value.trim();
   if(!name){n.focus();return}
   let s=d.value.trim()?parse(d.value):25*60;if(!s){d.value='';d.placeholder='e.g. 25';d.focus();return}
