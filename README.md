@@ -23,6 +23,14 @@ Adres: **https://cherryyux.github.io/next/**
 - İnternetsiz de açılır, güncellemeler kendiliğinden gelir.
 - Alarm sadece sayfa açıkken ve ekran yanıkken çalar; bilgisayarda sekme arkadaysa bildirim gelir. Kilit ekranında çalan alarm için Android APK'yı kullan.
 
+## Eşitleme (Sync)
+
+Ayarlar → **Sync** → **Turn on sync** bir kod verir (ör. `K7QX-M2PA-9RTD-HV3N`). Diğer cihazda **I have a code** ile aynı kodu yaz: kayıtlı listeler, o anki liste ve ayarlar (palet, sayaç görünümü) eşitlenir. Çalışan seans ve alarm her cihazda ayrıdır.
+
+- Veriler Supabase'de (`next` projesi, `next_sync` tablosu). Kodun kendisi gönderilmez; cihaz koddan SHA-256 anahtar üretir.
+- Tabloya doğrudan erişim kapalı (RLS açık, politika yok); app sadece `next_pull` / `next_push` fonksiyonlarını anahtarla çağırabilir. Kurulum SQL'i: `supabase/setup.sql`.
+- İnternet yokken cihazdaki küçük kopyayla çalışır, internet gelince eşitlenir.
+
 ## Yapı
 
 - `www/index.html` — arayüz (tek dosya, tarayıcıda da çalışır)

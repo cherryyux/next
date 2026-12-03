@@ -581,7 +581,7 @@ if(NATIVE){
   P.status().then(showPerm).catch(()=>{});sync();
 }
 /* cloud sync: saved lists, the current list and settings live in Supabase under a sync code; a small copy stays here for offline use */
-const SB_URL='',SB_KEY='';
+const SB_URL='https://jurswrdikcvtemheszar.supabase.co',SB_KEY='sb_publishable_M3ilDljEZCV7ov4ivw2Idg_YwmyDvcu';
 let cloud=ls.get('next.sync',null),gone=ls.get('next.gone',{}),stamps=ls.get('next.stamps',{tasks:0,settings:0}),syncSt='',syncing=false,again=false,pushT=0;
 const CODE_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode=()=>{const a=new Uint8Array(16);crypto.getRandomValues(a);const s=[...a].map(x=>CODE_ABC[x%32]).join('');return s.match(/.{4}/g).join('-')};
