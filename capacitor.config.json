@@ -1,0 +1,8 @@
+{
+  "appId": "com.cherryyux.next",
+  "appName": "Next",
+  "webDir": "www",
+  "android": {
+    "useLegacyBridge": true
+  }
+}
