@@ -329,7 +329,8 @@ const seg7=(c,str,cx,cy,dh,col,dim)=>{const dw=dh*.5,gap=dh*.22,lw=dh*.1;let ws=
 const bar=(c,x,y,w,h,r,col,dim)=>{c.fillStyle='rgba(255,255,255,.08)';c.fillRect(x,y,w,h);c.globalAlpha=dim?.45:1;c.shadowColor=hx(col,.7);c.shadowBlur=6;c.fillStyle=col;c.fillRect(x,y,w*r,h);c.shadowBlur=0;c.globalAlpha=1};
 const TS={
   dots(c,W,H,o){const cols=12,rows=5,lit=Math.ceil(o.r*cols*rows-1e-9),gw=Math.min(W*.9,(H*.58)*cols/rows),gx=gw/cols,x0=(W-gw)/2+gx/2,y0=H*.06+gx/2,dr=Math.max(2.5,gx*.2);
-    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const k=j*cols+i,on=k<lit;c.fillStyle=on?o.col:'rgba(255,255,255,.07)';c.globalAlpha=on&&o.dim?.45:1;if(on){c.shadowColor=hx(o.col,.6);c.shadowBlur=dr*1.6}c.beginPath();c.arc(x0+gx*i,y0+gx*j,on?dr:dr*.7,0,7);c.fill();c.shadowBlur=0;c.globalAlpha=1}
+    const fr=Math.max(0,Math.min(1,o.r*cols*rows-(lit-1)));
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const k=j*cols+i,last=k===lit-1,on=k<lit&&!(last&&!o.dim&&((o.t||0)%1000)>620);c.fillStyle=on?o.col:'rgba(255,255,255,.07)';c.globalAlpha=on?(o.dim?.45:last?.18+.82*fr:1):1;if(on){c.shadowColor=hx(o.col,.6);c.shadowBlur=dr*1.6}c.beginPath();c.arc(x0+gx*i,y0+gx*j,on?dr:dr*.7,0,7);c.fill();c.shadowBlur=0;c.globalAlpha=1}
     const ty=y0+gx*(rows-1)+gx*.6,rest=H-ty,ds=fitD(c,o.tx,Math.min(rest*.42,W*.16),W*.9);dTxt(c,o.tx,W/2,ty+rest*.3,ds,o.col);
     lTxt(c,o.name,W/2,ty+rest*.62,Math.min(17,rest*.14),'#ececf2','center',W*.9);lTxt(c,o.sub,W/2,ty+rest*.83,Math.min(14,rest*.11),'#8b8b98')},
   ring(c,W,H,o){const cx=W/2,cy=H/2,R=Math.min(W,H)*.44,lw=Math.max(3,R*.035);c.lineWidth=lw;c.strokeStyle='rgba(255,255,255,.06)';c.beginPath();c.arc(cx,cy,R,0,7);c.stroke();c.lineCap='round';c.globalAlpha=o.dim?.4:1;c.shadowColor=hx(o.col,.7);c.shadowBlur=lw*2.5;c.strokeStyle=o.col;c.beginPath();c.arc(cx,cy,R,-Math.PI/2,-Math.PI/2+o.r*Math.PI*2);c.stroke();c.shadowBlur=0;c.globalAlpha=1;
@@ -354,8 +355,8 @@ const frame=t=>{const dt=lastF?Math.min(100,t-lastF):0;lastF=t;
   const el=$('#tv');
   if(el&&run&&(run.ph==='run'||run.ph==='pause')){const c=curT(),T=now(),rem=run.ph==='run'?run.end-T:run.left,ready=run.ph==='pause'&&run.acc===0&&run.left===run.len;
     if(run.ph==='run')ang+=dt/1800*Math.PI*2;
-    paint(el,tstyle,{r:Math.min(1,Math.max(0,rem/run.len)),tx:clock(rem),name:c?c.name:'',sub:run.ph==='run'?'ends at '+tod(run.end):ready?'ready, '+dur(Math.round(run.len/1e3)):'paused',col:c?colOf(c):COL[0],dim:run.ph==='pause',ang,wv:waveOf(c?c.id:'x')})}
-  if(!sheet.hidden){const r=1-(t%24000)/24000;sheet.querySelectorAll('canvas[data-style]').forEach((cv,i)=>paint(cv,cv.dataset.style,{r,tx:clock(r*1500e3),name:'Client site fixes',sub:'ends at 21:40',col:COL[(i+1)%COL.length],dim:false,ang:t/1800*Math.PI*2,wv:waveOf('demo'+i)}))}
+    paint(el,tstyle,{r:Math.min(1,Math.max(0,rem/run.len)),tx:clock(rem),name:c?c.name:'',sub:run.ph==='run'?'ends at '+tod(run.end):ready?'ready, '+dur(Math.round(run.len/1e3)):'paused',col:c?colOf(c):COL[0],dim:run.ph==='pause',ang,t:now(),wv:waveOf(c?c.id:'x')})}
+  if(!sheet.hidden){const r=1-(t%24000)/24000;sheet.querySelectorAll('canvas[data-style]').forEach((cv,i)=>paint(cv,cv.dataset.style,{r,tx:clock(r*1500e3),name:'Client site fixes',sub:'ends at 21:40',col:COL[(i+1)%COL.length],dim:false,ang:t/1800*Math.PI*2,t,wv:waveOf('demo'+i)}))}
   requestAnimationFrame(frame)};
 const openSheet=()=>{$('#sopts').innerHTML=STYLES.map(([k,n])=>`<button type="button" class="so${k===tstyle?' on':''}" data-st="${k}"><canvas data-style="${k}" aria-hidden="true"></canvas>${n}</button>`).join('');sheet.hidden=false};
 $('#gear').addEventListener('click',openSheet);
