@@ -2,7 +2,14 @@ package com.cherryyux.next;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.database.Cursor;
+import android.os.Environment;
+import androidx.core.content.FileProvider;
+import java.io.File;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -124,6 +131,75 @@ public class NextTimerPlugin extends Plugin {
     @PluginMethod
     public void hold(PluginCall call) {
         apply(call, "hold");
+    }
+
+    /** Downloads the newest APK with the system download manager and opens the installer. */
+    @PluginMethod
+    public void installUpdate(PluginCall call) {
+        final Context c = getContext();
+        String url = call.getString("url");
+        if (url == null) {
+            call.reject("no url");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
+            open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName())));
+            JSObject o = new JSObject();
+            o.put("needsPermission", true);
+            call.resolve(o);
+            return;
+        }
+        try {
+            final File dir = c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            final File apk = new File(dir, "next-update.apk");
+            if (apk.exists()) apk.delete();
+            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url))
+                .setTitle("Next update")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, "next-update.apk");
+            final long id = dm.enqueue(req);
+            BroadcastReceiver done = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent intent) {
+                    if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                    try {
+                        ctx.unregisterReceiver(this);
+                    } catch (Exception ignored) {
+                        // already gone
+                    }
+                    boolean ok = false;
+                    Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id));
+                    if (cur != null) {
+                        if (cur.moveToFirst()) {
+                            int col = cur.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                            ok = col >= 0 && cur.getInt(col) == DownloadManager.STATUS_SUCCESSFUL;
+                        }
+                        cur.close();
+                    }
+                    if (!ok || !apk.exists()) {
+                        notifyListeners("updateFailed", new JSObject());
+                        return;
+                    }
+                    Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apk);
+                    Intent install = new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        ctx.startActivity(install);
+                    } catch (Exception e) {
+                        notifyListeners("updateFailed", new JSObject());
+                    }
+                }
+            };
+            IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(done, f, Context.RECEIVER_EXPORTED);
+            else c.registerReceiver(done, f);
+            call.resolve(new JSObject());
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? "download failed" : e.getMessage());
+        }
     }
 
     @PluginMethod

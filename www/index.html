@@ -141,7 +141,7 @@ svg{display:block}
 .row.done .nm{text-decoration:line-through;color:var(--mute)}
 .row.drag{position:relative;z-index:2;background:#1a1a20;border-color:rgba(255,255,255,.5);transform:scale(1.02);box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .row.drag .h{cursor:grabbing;color:var(--ink)}
-.h{touch-action:none;cursor:grab;display:grid;place-items:center;height:56px;color:var(--mute);padding-left:4px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.h{touch-action:none;cursor:grab;display:grid;place-items:center;height:56px;color:var(--c);padding-left:4px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .st{width:44px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center}
 .st>span{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--c);color:#e6e6ee;display:grid;place-items:center;font:600 12px NextText,Rubik,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .row.done .st>span{opacity:.3}
@@ -189,6 +189,7 @@ svg{display:block}
     <section class="deck"><span class="clk" id="clk"></span><button class="gear" id="gear" type="button" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div class="deckin" id="deck"></div></section>
     <section>
       <div class="perm" id="perm" hidden></div>
+      <div class="perm" id="upd" hidden></div>
       <div class="qhead"><h2>Tasks</h2><span class="qa"><button class="link" id="resetB" type="button" hidden>Reset ticks</button><button class="link" id="listsB" type="button">Lists</button><button class="link" id="clear" type="button">Clear all</button></span></div>
       <ol id="list"></ol>
       <p class="sample" id="sample" hidden>These are sample tasks. Adding your own replaces them.</p>
@@ -197,7 +198,7 @@ svg{display:block}
         <input id="aDur" placeholder="25 min" aria-label="Duration">
         <button type="submit" class="pill" id="addB" style="--c:#ffffff">Add</button>
       </form>
-      <p class="hint">Durations: 25 = minutes, also 1h 30, 1:15 or 40s. Tap a circle to tick a task, hold it to change the colour. Drag the grip to reorder.</p>
+      <p class="hint">Durations: 25 = minutes, also 1h 30, 1:15 or 40s. Tap the circle to tick a task. Tap the coloured dots to change the colour, drag them to reorder.</p>
     </section>
   </main>
 </div>
@@ -386,7 +387,7 @@ const renderList=()=>{
   const live=run&&run.ph!=='done';
   const dset=doneSet(),st=id=>run&&run.ph!=='done'&&run.cur===id?'cur':dset.has(id)?'done':'';
   list.innerHTML=tasks.length?tasks.map((t,i)=>{const s=st(t.id),lock=live&&s==='cur';return `<li class="row ${s}" data-id="${esc(t.id)}" style="--c:${colOf(t)}">
-    <span class="h" title="Drag to reorder">${I.grip}</span>
+    <span class="h" title="Tap for colour, drag to reorder" role="button" aria-label="Colour or move ${esc(t.name)}">${I.grip}</span>
     <button class="st" type="button" aria-label="${s==='done'?'Untick':'Tick'} ${esc(t.name)}"><span>${s==='done'?I.check:s==='cur'?I.now:i+1}</span></button>
     <input class="nm" value="${esc(t.name)}" aria-label="Task name" maxlength="80">
     <input class="du" value="${dur(t.sec)}" aria-label="Duration of ${esc(t.name)}" ${lock?'disabled':''}>
@@ -597,12 +598,13 @@ $('#add').addEventListener('submit',e=>{e.preventDefault();const n=$('#aName'),d
 /* drag to reorder: listeners sit on the window, so the drag keeps going after the row moves in the list */
 let drag=null;
 list.addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h||drag)return;const li=h.closest('li');if(!li||!li.dataset.id)return;e.preventDefault();
-  drag={li,id:e.pointerId,y:e.clientY,raf:0};li.classList.add('drag');
+  drag={li,id:e.pointerId,y:e.clientY,y0:e.clientY,on:false,raf:0};
   const place=()=>{const y=drag.y,rows=[...list.children].filter(r=>r!==li);const tgt=rows.find(r=>{const b=r.getBoundingClientRect();return y<b.top+b.height/2});
     if(tgt){if(li.nextElementSibling!==tgt)list.insertBefore(li,tgt)}else if(list.lastElementChild!==li)list.appendChild(li)};
-  const edge=()=>{if(!drag)return;const H=innerHeight,y=drag.y,z=80;let d=0;if(y<z)d=-(z-y)/5;else if(y>H-z)d=(y-(H-z))/5;if(d){scrollBy(0,d);place()}drag.raf=requestAnimationFrame(edge)};
-  const move=ev=>{if(!drag||ev.pointerId!==drag.id)return;ev.preventDefault();drag.y=ev.clientY;place()};
-  const up=ev=>{if(!drag||ev.pointerId!==drag.id)return;removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);cancelAnimationFrame(drag.raf);drag=null;li.classList.remove('drag');
+  const edge=()=>{if(!drag)return;if(!drag.on){drag.raf=requestAnimationFrame(edge);return}const H=innerHeight,y=drag.y,z=80;let d=0;if(y<z)d=-(z-y)/5;else if(y>H-z)d=(y-(H-z))/5;if(d){scrollBy(0,d);place()}drag.raf=requestAnimationFrame(edge)};
+  const move=ev=>{if(!drag||ev.pointerId!==drag.id)return;ev.preventDefault();drag.y=ev.clientY;if(!drag.on){if(Math.abs(drag.y-drag.y0)<7)return;drag.on=true;li.classList.add('drag');cpop.hidden=true}place()};
+  const up=ev=>{if(!drag||ev.pointerId!==drag.id)return;removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);cancelAnimationFrame(drag.raf);const moved=drag.on;drag=null;li.classList.remove('drag');
+    if(!moved){if(ev.type==='pointerup'){const t=tasks.find(v=>v.id===li.dataset.id);if(t)openColours(h,t)}return}
     const ids=[...list.children].map(r=>r.dataset.id),nt=ids.map(id=>tasks.find(t=>t.id===id)).filter(Boolean);
     if(nt.length===tasks.length&&nt.some((t,k)=>t!==tasks[k])){tasks=nt;edited()}else renderList()};
   addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',up);addEventListener('pointercancel',up);drag.raf=requestAnimationFrame(edge)});
@@ -619,10 +621,15 @@ if(NATIVE){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();P.status().then(showPerm).catch(()=>{})}});
   perm.addEventListener('click',e=>{const b=e.target.closest('[data-perm]');if(b)P.request({what:b.dataset.perm}).then(showPerm).catch(()=>{})});
   P.status().then(showPerm).catch(()=>{});sync();
-  /* tell the user when a newer APK is on GitHub */
-  (async()=>{try{const mine=(await (await fetch('version.json',{cache:'no-store'})).json()).build;const r=await fetch('https://api.github.com/repos/cherryyux/next/releases/latest');if(!r.ok)return;
-    const tag=(await r.json()).tag_name||'',n=+(tag.split('.')[1]||0);if(n>mine){const b=document.createElement('button');b.type='button';b.className='pill';b.textContent=`New version 1.${n} is ready. Tap to download`;
-      b.addEventListener('click',()=>{location.href='https://github.com/cherryyux/next/releases/latest/download/next.apk'});perm.appendChild(b);perm.hidden=false}}catch(e){}})();
+  /* tell the user when a newer APK is on GitHub, and install it from inside the app */
+  const APK_URL='https://github.com/cherryyux/next/releases/latest/download/next.apk',upd=$('#upd');
+  const checkUpdate=async()=>{try{const mine=(await (await fetch('version.json',{cache:'no-store'})).json()).build;const r=await fetch('https://api.github.com/repos/cherryyux/next/releases/latest',{cache:'no-store'});if(!r.ok)return;
+    const tag=(await r.json()).tag_name||'',n=+(tag.split('.')[1]||0);if(n>mine&&!upd.querySelector('button')){upd.innerHTML=`<button type="button" class="pill" id="updB">New version 1.${n} is ready. Tap to update</button>`;upd.hidden=false}}catch(e){}};
+  upd.addEventListener('click',async e=>{const b=e.target.closest('#updB');if(!b)return;
+    try{const r=await P.installUpdate({url:APK_URL});if(r&&r.needsPermission)toast('Allow Next to install apps, then come back and tap Update again');else{b.textContent='Downloading the update…';b.disabled=true}}
+    catch(x){location.href=APK_URL}});
+  P.addListener('updateFailed',()=>{const b=$('#updB');if(b){b.disabled=false;b.textContent='Download failed. Tap to try again'}});
+  checkUpdate();document.addEventListener('visibilitychange',()=>{if(!document.hidden){const b=$('#updB');if(b&&b.disabled){b.disabled=false;b.textContent='Tap to update'}checkUpdate()}});
 }
 /* account sync: saved lists, the current list and settings live in the user's Supabase account; a small copy stays here for offline use */
 const SB_URL='https://jurswrdikcvtemheszar.supabase.co',SB_KEY='sb_publishable_M3ilDljEZCV7ov4ivw2Idg_YwmyDvcu';
