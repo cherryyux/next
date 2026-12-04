@@ -141,7 +141,11 @@ public final class Run {
     }
 
     /** Applies one action and saves. queue is used by start and queue; sec by extend. */
-    static synchronized JSONObject act(Context ctx, String a, JSONArray queue, long sec) throws JSONException {
+    static JSONObject act(Context ctx, String a, JSONArray queue, long sec) throws JSONException {
+        return act(ctx, a, queue, sec, null);
+    }
+
+    static synchronized JSONObject act(Context ctx, String a, JSONArray queue, long sec, String id) throws JSONException {
         JSONObject r = load(ctx);
         long t = now();
         if ("start".equals(a)) {
@@ -207,6 +211,13 @@ public final class Run {
                             r.put("acc", 0);
                             r.put("ph", "pause");
                         }
+                    }
+                    break;
+                case "undone":
+                    if (id != null) {
+                        JSONArray d = r.optJSONArray("done"), nd = new JSONArray();
+                        if (d != null) for (int i = 0; i < d.length(); i++) if (!id.equals(d.optString(i))) nd.put(d.optString(i));
+                        r.put("done", nd);
                     }
                     break;
                 case "redo":

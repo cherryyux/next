@@ -86,6 +86,9 @@ svg{display:block}
 .code{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
 .code b{font:400 20px NextDisp,'Rubik Mono One',system-ui,sans-serif;letter-spacing:.02em;user-select:all}
 .sync .sbtn{margin-bottom:6px}
+.cpop{position:fixed;z-index:25;display:flex;flex-wrap:wrap;gap:4px;max-width:236px;padding:8px;background:#18181d;border:1px solid var(--edge);border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.cpop .sw.on{border-color:rgba(255,255,255,.8)}
+.st{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .cerr{color:#ffb3bc;font-size:14px;margin:0;min-height:1px}
 .shh button{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center}
 .sopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -194,7 +197,7 @@ svg{display:block}
         <input id="aDur" placeholder="25 min" aria-label="Duration">
         <button type="submit" class="pill" id="addB" style="--c:#ffffff">Add</button>
       </form>
-      <p class="hint">Durations: 25 = minutes, also 1h 30, 1:15 or 40s. Tap a colour dot to change it, drag the grip to reorder.</p>
+      <p class="hint">Durations: 25 = minutes, also 1h 30, 1:15 or 40s. Tap a circle to tick a task, hold it to change the colour. Drag the grip to reorder.</p>
     </section>
   </main>
 </div>
@@ -208,6 +211,7 @@ svg{display:block}
 <div class="cust" id="cust" hidden><p class="ch">Your palette, in order. Tap a colour to take it out.</p><div class="mine" id="mine"></div><p class="ch">Tap to add</p><div class="lib" id="lib"></div><p class="cerr" id="cerr"></p></div>
 <h3 class="sht">Timer</h3><div class="sopts" id="sopts"></div></div></div></div>
 <div class="toast" id="toast" hidden></div>
+<div class="cpop" id="cpop" hidden role="dialog" aria-label="Task colour"></div>
 <script src="vendor/capacitor.js"></script>
 <script>
 {
@@ -296,6 +300,7 @@ const W={
     if(n){run.cur=n.id;run.ph='run';run.end=now()+n.sec*1e3;run.seg=now();run.acc=0;run.len=n.sec*1e3;run.ring=0}else{run.cur=null;run.ph='done';run.t1=now()}},
   hold(){W.next();if(run.ph==='run'){run.left=run.len;run.acc=0;run.ph='pause'}},
   redo(){const c=curT();if(!c||run.ph==='done')return;run.ph='run';run.end=now()+c.sec*1e3;run.seg=now();run.acc=0;run.len=c.sec*1e3;run.ring=0},
+  undone({id}){if(run)run.done=run.done.filter(x=>x!==id)},
   stop(){run=null},
   queue({queue}){if(!run||run.ph==='done')return;const c=curT();run.q=queue.some(t=>t.id===run.cur)?queue:[c,...queue]},
   check(){if(run&&run.ph==='run'&&now()>=run.end){run.acc+=run.end-run.seg;run.ring=run.end;run.ph='ring';return true}return false}
@@ -379,16 +384,16 @@ const renderList=()=>{
   if(list.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'){listDirty=true;return}
   listDirty=false;
   const live=run&&run.ph!=='done';
-  const dset=doneSet(),st=id=>run&&run.ph!=='done'&&run.cur===id?'cur':(dset.has(id)||(run&&run.done.includes(id)))?'done':'';
+  const dset=doneSet(),st=id=>run&&run.ph!=='done'&&run.cur===id?'cur':dset.has(id)?'done':'';
   list.innerHTML=tasks.length?tasks.map((t,i)=>{const s=st(t.id),lock=live&&s==='cur';return `<li class="row ${s}" data-id="${esc(t.id)}" style="--c:${colOf(t)}">
     <span class="h" title="Drag to reorder">${I.grip}</span>
-    <button class="st" type="button" aria-label="Change colour of ${esc(t.name)}"><span>${s==='done'?I.check:s==='cur'?I.now:i+1}</span></button>
+    <button class="st" type="button" aria-label="${s==='done'?'Untick':'Tick'} ${esc(t.name)}"><span>${s==='done'?I.check:s==='cur'?I.now:i+1}</span></button>
     <input class="nm" value="${esc(t.name)}" aria-label="Task name" maxlength="80">
     <input class="du" value="${dur(t.sec)}" aria-label="Duration of ${esc(t.name)}" ${lock?'disabled':''}>
     <button class="x" type="button" aria-label="Delete ${esc(t.name)}" ${lock?'disabled':''}>${I.x}</button></li>`}).join(''):'<li class="empty">No tasks yet. Add your first one below.</li>';
   $('#sample').hidden=!sample||!tasks.length;
   $('#clear').hidden=!tasks.length||!!live;$('#resetB').hidden=!!live||!tasks.some(t=>dset.has(t.id))};
-const render=()=>{if(run&&run.done&&run.done.length)markDone(run.done);renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&run.ph==='run');tick()};
+const render=()=>{if(run&&run.done&&run.done.length){let sn=ls.get('next.seen',null);if(!sn||sn.t0!==run.t0)sn={t0:run.t0,ids:[]};const fresh=run.done.filter(id=>!sn.ids.includes(id));if(fresh.length){markDone(fresh);sn.ids.push(...fresh);ls.set('next.seen',sn)}}renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&run.ph==='run');tick()};
 
 let lastT='';
 const tick=()=>{
@@ -546,7 +551,22 @@ list.addEventListener('change',e=>{const li=e.target.closest('li[data-id]');if(!
   edited()});
 list.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur()});
 list.addEventListener('focusout',()=>{setTimeout(()=>{if(listDirty&&!list.contains(document.activeElement))renderList()},0)});
-list.addEventListener('click',e=>{const st=e.target.closest('.st');if(st){const t=tasks.find(v=>v.id===st.closest('li').dataset.id);if(t){t.c=(t.c+1)%COL.length;edited()}return}
+/* the circle: tap to tick or untick, hold for colours */
+let holdT=0,held=false;
+const tick1=async id=>{const d=doneSet(),live=run&&run.ph!=='done';
+  if(live&&run.cur===id){act('next');return}
+  if(d.has(id)){dt.ids=dt.ids.filter(x=>x!==id);ls.set('next.today',dt);if(live){if(run.done.includes(id))await act('undone',{id});await act('queue',{queue:qOut()})}else render()}
+  else{markDone([id]);if(live)await act('queue',{queue:qOut()});else render()}};
+const cpop=$('#cpop');
+const openColours=(st,t)=>{cpop.innerHTML=COL.map((c,i)=>`<button type="button" class="sw${i===t.c%COL.length?' on':''}" data-pc="${i}" aria-label="Colour ${i+1}" style="--c:${c}"><i></i></button>`).join('');cpop.dataset.id=t.id;cpop.hidden=false;
+  const r=st.getBoundingClientRect(),w=cpop.offsetWidth,h=cpop.offsetHeight;let x=Math.min(innerWidth-w-8,Math.max(8,r.left-6)),y=r.bottom+6;if(y+h>innerHeight-8)y=r.top-h-6;cpop.style.left=x+'px';cpop.style.top=y+'px'};
+list.addEventListener('pointerdown',e=>{const st=e.target.closest('.st');if(!st)return;held=false;clearTimeout(holdT);holdT=setTimeout(()=>{held=true;const t=tasks.find(v=>v.id===st.closest('li').dataset.id);if(t){try{navigator.vibrate&&navigator.vibrate(15)}catch(x){}openColours(st,t)}},450)});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>list.addEventListener(ev,()=>clearTimeout(holdT)));
+list.addEventListener('contextmenu',e=>{if(e.target.closest('.st'))e.preventDefault()});
+cpop.addEventListener('click',e=>{const b=e.target.closest('[data-pc]');if(!b)return;const t=tasks.find(v=>v.id===cpop.dataset.id);if(t){t.c=+b.dataset.pc;edited()}cpop.hidden=true});
+document.addEventListener('pointerdown',e=>{if(!cpop.hidden&&!cpop.contains(e.target)&&!e.target.closest('.st'))cpop.hidden=true},true);
+addEventListener('scroll',()=>{cpop.hidden=true},{passive:true});
+list.addEventListener('click',e=>{const st=e.target.closest('.st');if(st){if(held){held=false;return}const id=st.closest('li').dataset.id;if(tasks.some(v=>v.id===id))tick1(id);return}
   const x=e.target.closest('.x');if(!x)return;const id=x.closest('li').dataset.id,t=tasks.find(v=>v.id===id);if(!t)return;
   const u=snapshot();tasks=tasks.filter(v=>v.id!==id);edited();toast(`Deleted "${t.name}"`,u)});
 $('#clear').addEventListener('click',()=>{const u=snapshot();tasks=[];sample=false;fromList=null;saveLists();clearDone();edited();toast('List cleared',u)});

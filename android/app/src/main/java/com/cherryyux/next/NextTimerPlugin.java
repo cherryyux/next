@@ -72,7 +72,7 @@ public class NextTimerPlugin extends Plugin {
             if (arr != null) q = new JSONArray(arr.toString());
             Double sec = call.getDouble("sec", 300.0);
             String before = String.valueOf(Run.load(getContext()));
-            JSONObject r = Run.act(getContext(), action, q, sec == null ? 300 : Math.round(sec));
+            JSONObject r = Run.act(getContext(), action, q, sec == null ? 300 : Math.round(sec), call.getString("id"));
             // opening the app must not restart an alarm that is already ringing
             Run.sync(getContext(), r, !"check".equals(action) || !before.equals(String.valueOf(r)));
             lockScreen(r);
@@ -124,6 +124,11 @@ public class NextTimerPlugin extends Plugin {
     @PluginMethod
     public void hold(PluginCall call) {
         apply(call, "hold");
+    }
+
+    @PluginMethod
+    public void undone(PluginCall call) {
+        apply(call, "undone");
     }
 
     @PluginMethod
