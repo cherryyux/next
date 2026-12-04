@@ -186,7 +186,7 @@ svg{display:block}
     <section class="deck"><span class="clk" id="clk"></span><button class="gear" id="gear" type="button" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><div class="deckin" id="deck"></div></section>
     <section>
       <div class="perm" id="perm" hidden></div>
-      <div class="qhead"><h2>Tasks</h2><span class="qa"><button class="link" id="listsB" type="button">Lists</button><button class="link" id="clear" type="button">Clear all</button></span></div>
+      <div class="qhead"><h2>Tasks</h2><span class="qa"><button class="link" id="resetB" type="button" hidden>Reset ticks</button><button class="link" id="listsB" type="button">Lists</button><button class="link" id="clear" type="button">Clear all</button></span></div>
       <ol id="list"></ol>
       <p class="sample" id="sample" hidden>These are sample tasks. Adding your own replaces them.</p>
       <form class="add" id="add" autocomplete="off">
@@ -251,7 +251,15 @@ let pal=ls.get('next.pal',{id:'sunset'});
 const palCols=q=>q&&q.id==='custom'&&Array.isArray(q.cols)&&q.cols.length>=3?q.cols:(PALS.find(x=>x[0]===(q&&q.id))||PALS[0])[2];
 let COL=palCols(pal);
 const colOf=t=>COL[((t&&t.c)|0)%COL.length];
-const qOut=()=>tasks.map(t=>({...t,col:colOf(t)}));
+/* tasks finished today stay ticked; Start runs only what is left. A new day starts clean. */
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+let dt=ls.get('next.today',null);
+const doneSet=()=>{if(!dt||dt.date!==today()||!Array.isArray(dt.ids)){dt={date:today(),ids:[]};ls.set('next.today',dt)}return new Set(dt.ids)};
+const markDone=ids=>{const d=doneSet();let ch=false;for(const id of ids)if(!d.has(id)){dt.ids.push(id);ch=true}if(ch)ls.set('next.today',dt)};
+const clearDone=()=>{dt={date:today(),ids:[]};ls.set('next.today',dt)};
+const left=()=>{const d=doneSet();return tasks.filter(t=>!d.has(t.id)||(run&&run.ph!=='done'&&t.id===run.cur))};
+const qOut=()=>left().map(t=>({...t,col:colOf(t)}));
+const qAll=()=>tasks.map(t=>({...t,col:colOf(t)}));
 const SAMPLE=[['Inbox and messages',15],['Client site fixes',45],['Break',10],['Practice set',30],['Stretch',10]];
 let tasks=ls.get('next.tasks',null),sample=ls.get('next.sample',false);
 const gcd=(a,b)=>b?gcd(b,a%b):a;
@@ -326,17 +334,18 @@ const renderDeck=()=>{
   deck.classList.toggle('paused',ph==='pause');
   const cc=run&&run.ph!=='done'?curT():null,lit=cc?colOf(cc):run?'#ffffff':tasks.length?colOf(tasks[0]):COL[0];
   deck.style.setProperty('--c',lit);document.documentElement.style.setProperty('--amb',run&&run.ph==='done'?'#ffffff':lit);
-  if(ph==='idle'){const T=total(),h=Math.floor(T/3600),m=Math.floor(T%3600/60);
-    deck.innerHTML=`<p class="now">${tasks.length?`${tasks.length} task${tasks.length>1?'s':''} lined up`:'Nothing lined up yet'}</p>
-      <div class="big"><b class="num neon">${h?h+'<i class="k">:</i>'+pad(m):m}</b><span class="unit">${h?'hours':'minutes'} in total</span></div>
-      ${tasks.length?strip(tasks.map(t=>({sec:t.sec,cls:'',col:colOf(t)}))):'<div class="strip"><span class="seg"></span></div>'}
-      <div class="ticks"><span>Start now</span><span id="fin"></span></div>
-      <button class="pill go" data-a="start" ${tasks.length?'':'disabled'}>${I.play}Start</button>`;return}
+  if(ph==='idle'){const d=doneSet(),L=left(),nd=tasks.filter(t=>d.has(t.id)).length,T=L.reduce((a,t)=>a+t.sec,0),h=Math.floor(T/3600),m=Math.floor(T%3600/60),all=tasks.length&&!L.length;
+    deck.innerHTML=`<p class="now">${!tasks.length?'Nothing lined up yet':all?`All ${tasks.length} done today`:nd?`${nd} done today, ${L.length} left`:`${tasks.length} task${tasks.length>1?'s':''} lined up`}</p>
+      <div class="big"><b class="num neon">${h?h+'<i class="k">:</i>'+pad(m):m}</b><span class="unit">${all?'minutes left':(h?'hours':'minutes')+(nd?' left':' in total')}</span></div>
+      ${tasks.length?strip(tasks.map(t=>({sec:t.sec,cls:d.has(t.id)?'done':'',col:colOf(t)})),nd>0):'<div class="strip"><span class="seg"></span></div>'}
+      <div class="ticks"><span>${all?'':'Start now'}</span><span id="fin"></span></div>
+      <button class="pill go" data-a="${all?'again':'start'}" ${tasks.length?'':'disabled'}>${I.play}${all?'Start again':nd?'Continue':'Start'}</button>`;return}
   if(ph==='done'){const L=run.log,pl=L.reduce((a,l)=>a+l.plan,0),ac=L.reduce((a,l)=>a+l.act,0);
     deck.innerHTML=`<p class="now">Finished at ${tod(run.t1)}</p><h2 class="tname">All done</h2>
       <div class="big"><b class="num neon">${ac>=3600?Math.floor(ac/3600)+'<i class="k">:</i>'+pad(Math.floor(ac%3600/60)):ac>=60?Math.round(ac/60):ac}</b><span class="unit">${ac>=3600?'hours':ac>=60?'minutes':'seconds'} spent, ${dur(pl)} planned</span></div>
       <table class="sumt"><thead><tr><th>Task</th><th>Plan</th><th>Actual</th></tr></thead><tbody>${L.map(l=>`<tr><td><i class="dot" style="--c:${colOf(l)}"></i>${esc(l.name)}</td><td>${dur(l.plan)}</td><td class="${l.act>l.plan+59?'over':''}">${dur(l.act)}</td></tr>`).join('')}</tbody></table>
       ${saveBox()}
+      ${left().length?`<button class="pill go" data-a="start">${I.play}Start ${left().length} more task${left().length>1?'s':''}</button>`:''}
       <button class="pill go" data-a="stop">Back to the list</button>`;return}
   const c=curT(),n=nextT(),ready=ph==='pause'&&run.acc===0&&run.left===run.len;
   const segs=run.q.map(t=>({sec:t.sec,col:colOf(t),cls:t.id===run.cur?'cur':run.done.includes(t.id)?'done':''}));
@@ -370,7 +379,7 @@ const renderList=()=>{
   if(list.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'){listDirty=true;return}
   listDirty=false;
   const live=run&&run.ph!=='done';
-  const st=id=>!run?'':run.cur===id?'cur':run.done.includes(id)?'done':'';
+  const dset=doneSet(),st=id=>run&&run.ph!=='done'&&run.cur===id?'cur':(dset.has(id)||(run&&run.done.includes(id)))?'done':'';
   list.innerHTML=tasks.length?tasks.map((t,i)=>{const s=st(t.id),lock=live&&s==='cur';return `<li class="row ${s}" data-id="${esc(t.id)}" style="--c:${colOf(t)}">
     <span class="h" title="Drag to reorder">${I.grip}</span>
     <button class="st" type="button" aria-label="Change colour of ${esc(t.name)}"><span>${s==='done'?I.check:s==='cur'?I.now:i+1}</span></button>
@@ -378,8 +387,8 @@ const renderList=()=>{
     <input class="du" value="${dur(t.sec)}" aria-label="Duration of ${esc(t.name)}" ${lock?'disabled':''}>
     <button class="x" type="button" aria-label="Delete ${esc(t.name)}" ${lock?'disabled':''}>${I.x}</button></li>`}).join(''):'<li class="empty">No tasks yet. Add your first one below.</li>';
   $('#sample').hidden=!sample||!tasks.length;
-  $('#clear').hidden=!tasks.length||!!live};
-const render=()=>{renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&run.ph==='run');tick()};
+  $('#clear').hidden=!tasks.length||!!live;$('#resetB').hidden=!!live||!tasks.some(t=>dset.has(t.id))};
+const render=()=>{if(run&&run.done&&run.done.length)markDone(run.done);renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&run.ph==='run');tick()};
 
 let lastT='';
 const tick=()=>{
@@ -388,7 +397,7 @@ const tick=()=>{
   if(NATIVE&&run&&run.ph==='run'&&now()>run.end+1500&&!tick.s){tick.s=1;sync().finally(()=>setTimeout(()=>{tick.s=0},3000))}
   const T=now(),hm=tod(T),ck=$('#clk');if(ck&&ck.textContent!==hm)ck.textContent=hm;const ok=$('#ovclk');if(ok&&ok.textContent!==hm)ok.textContent=hm;
   let title='Next';
-  if(!run){const f=$('#fin');if(f)f.textContent=tasks.length?'Done around '+tod(T+total()*1e3):''}
+  if(!run){const f=$('#fin'),L=left();if(f)f.textContent=L.length?'Done around '+tod(T+L.reduce((a,t)=>a+t.sec,0)*1e3):''}
   else if(run.ph==='run'||run.ph==='pause'){
     const rem=run.ph==='run'?run.end-T:run.left,cd=$('#cd');
     if(cd){cd.textContent=clock(rem);$('#ends').textContent=run.ph==='run'?'ends at '+tod(run.end):'paused';
@@ -516,10 +525,11 @@ if(document.fonts)document.fonts.load("400 40px NextDisp").catch(()=>{});
 const onAct=e=>{const sv=e.target.closest('[data-save]');if(sv){const k=sv.dataset.save,nm=(($('#saveName')||{}).value||'').trim();
     if(k==='no')saveDone='no';else{const l=k==='update'?updateList(fromList,nm):saveAs(nm);saveDone='saved';toast(`Saved "${l.name}"`)}renderDeck();return}
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
-  if(a==='start'){if(tasks.length){saveDone=null;act('start',{queue:qOut()})}return}
+  if(a==='start'){if(tasks.length){saveDone=null;const q=qOut();if(!q.length){clearDone();act('start',{queue:qAll()})}else act('start',{queue:q})}return}
+  if(a==='again'){if(tasks.length){saveDone=null;clearDone();act('start',{queue:qAll()})}return}
   if(a==='stop'&&b.id==='stopB'&&!stopArm){stopArm=1;const l=b.querySelector('.lb');l.textContent='Sure?';b.classList.add('warn');setTimeout(()=>{if(stopArm&&b.isConnected){stopArm=0;l.textContent='Stop';b.classList.remove('warn')}},3000);return}
   if(a==='extend'){act('extend',{sec:300});return}
-  if(a==='restart'){if(tasks.length){saveDone=null;act('start',{queue:qOut()})}return}
+  if(a==='restart'){if(tasks.length){saveDone=null;clearDone();act('start',{queue:qAll()})}return}
   act(a)};
 deck.addEventListener('click',onAct);ov.addEventListener('click',onAct);
 
@@ -539,7 +549,8 @@ list.addEventListener('focusout',()=>{setTimeout(()=>{if(listDirty&&!list.contai
 list.addEventListener('click',e=>{const st=e.target.closest('.st');if(st){const t=tasks.find(v=>v.id===st.closest('li').dataset.id);if(t){t.c=(t.c+1)%COL.length;edited()}return}
   const x=e.target.closest('.x');if(!x)return;const id=x.closest('li').dataset.id,t=tasks.find(v=>v.id===id);if(!t)return;
   const u=snapshot();tasks=tasks.filter(v=>v.id!==id);edited();toast(`Deleted "${t.name}"`,u)});
-$('#clear').addEventListener('click',()=>{const u=snapshot();tasks=[];sample=false;fromList=null;saveLists();edited();toast('List cleared',u)});
+$('#clear').addEventListener('click',()=>{const u=snapshot();tasks=[];sample=false;fromList=null;saveLists();clearDone();edited();toast('List cleared',u)});
+$('#resetB').addEventListener('click',()=>{const old=dt.ids.slice();clearDone();if(run&&run.ph==='done')act('stop');else render();toast('Ticks cleared',()=>{dt.ids=old;ls.set('next.today',dt);render()})});
 /* lists sheet */
 const listsEl=$('#lists');
 const drawLists=()=>{const live=run&&run.ph!=='done',m=matchList();
@@ -553,7 +564,7 @@ $('#lsave').addEventListener('submit',e=>{e.preventDefault();if(!tasks.length){t
   const l=src&&nm===src.name?updateList(src.id,nm):saveAs(nm);$('#lsName').value='';drawLists();toast(`Saved "${l.name}"`);if(run&&run.ph==='done')renderDeck()});
 listsEl.addEventListener('click',e=>{if(e.target===listsEl||e.target.closest('[data-close]')){listsEl.hidden=true;return}
   const ld=e.target.closest('[data-load]');if(ld){const l=lists.find(x=>x.id===ld.dataset.load);if(!l||(run&&run.ph!=='done'))return;
-    const u=snapshot(),pf=fromList;tasks=l.tasks.map(t=>({...t,id:uid()}));sample=false;fromList=l.id;saveLists();if(run&&run.ph==='done')act('stop');edited();listsEl.hidden=true;
+    const u=snapshot(),pf=fromList;tasks=l.tasks.map(t=>({...t,id:uid()}));sample=false;fromList=l.id;clearDone();saveLists();if(run&&run.ph==='done')act('stop');edited();listsEl.hidden=true;
     toast(`Loaded "${l.name}"`,()=>{fromList=pf;saveLists();u()});return}
   const dl=e.target.closest('[data-del]');if(dl){const i=lists.findIndex(x=>x.id===dl.dataset.del);if(i<0)return;const [dead]=lists.splice(i,1);gone[dead.id]=Date.now();ls.set('next.gone',gone);if(fromList===dead.id)fromList=null;saveLists();drawLists();
     toast(`Deleted "${dead.name}"`,()=>{delete gone[dead.id];ls.set('next.gone',gone);dead.at=Date.now();lists.splice(i,0,dead);saveLists();drawLists()})}});
