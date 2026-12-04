@@ -38,7 +38,7 @@ public final class Run {
     /** After this long past the end, the app greets you instead of ringing. */
     static final long STALE_MS = 15 * 60 * 1000L;
     static final long[] VIBE = { 0, 600, 400, 600, 400, 600 };
-    static final int[] COL = { 0xFFFFB020, 0xFFFF8A1F, 0xFFFF5E3A, 0xFFFF2A6D, 0xFFFF1F8E, 0xFFE83AD6, 0xFFB84DFF, 0xFF8F3DFF };
+    static final int[] COL = { 0xFF8F3DFF, 0xFFB84DFF, 0xFFE83AD6, 0xFFFF1F8E, 0xFFFF2A6D, 0xFFFF5E3A, 0xFFFF8A1F, 0xFFFFB020 };
 
     private Run() {}
 

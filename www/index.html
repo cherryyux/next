@@ -242,7 +242,7 @@ const I={
 };
 
 /* tasks */
-const PALS=[['sunset','Sunset',['#ffb020','#ff8a1f','#ff5e3a','#ff2a6d','#ff1f8e','#e83ad6','#b84dff','#8f3dff']],
+const PALS=[['sunset','Sunset',['#8f3dff','#b84dff','#e83ad6','#ff1f8e','#ff2a6d','#ff5e3a','#ff8a1f','#ffb020']],
   ['neon','Neon',['#eef0ff','#d28cff','#8f3dff','#6a5cff','#4dc3ff','#9dff3a','#ffb020','#ff8a1f','#ff1f8e','#ff2fd0']],
   ['ice','Ice',['#eef0ff','#bfe3ff','#4dc3ff','#3d7bff','#6a5cff','#a78bff']],
   ['acid','Acid',['#d4ff3a','#9dff3a','#39ff88','#3dffc8','#22e6ff','#eef0ff']]];
@@ -255,7 +255,7 @@ const qOut=()=>tasks.map(t=>({...t,col:colOf(t)}));
 const SAMPLE=[['Inbox and messages',15],['Client site fixes',45],['Break',10],['Practice set',30],['Stretch',10]];
 let tasks=ls.get('next.tasks',null),sample=ls.get('next.sample',false);
 const gcd=(a,b)=>b?gcd(b,a%b):a;
-const colOrder=()=>{const n=COL.length;let st=Math.max(1,Math.round(n*.38));while(gcd(st,n)!==1)st++;return Array.from({length:n},(_,i)=>(i*st)%n)};
+const colOrder=()=>Array.from({length:COL.length},(_,i)=>i);
 const pickCol=()=>{const used=new Set(tasks.map(t=>t.c)),ord=colOrder();for(const i of ord)if(!used.has(i))return i;const last=tasks.length?tasks[tasks.length-1].c:ord[ord.length-1];return ord[(ord.indexOf(last)+1)%ord.length]};
 if(!Array.isArray(tasks)){tasks=[];SAMPLE.forEach(([n,m])=>tasks.push({id:uid(),name:n,sec:m*60,c:pickCol()}));sample=true}
 tasks.forEach((t,i)=>{if(typeof t.c!=='number')t.c=i%COL.length});
