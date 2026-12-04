@@ -145,7 +145,7 @@ public final class Run {
         return act(ctx, a, queue, sec, null);
     }
 
-    static synchronized JSONObject act(Context ctx, String a, JSONArray queue, long sec, String id) throws JSONException {
+    static synchronized JSONObject act(Context ctx, String a, JSONArray queue, long sec, String taskId) throws JSONException {
         JSONObject r = load(ctx);
         long t = now();
         if ("start".equals(a)) {
@@ -214,9 +214,9 @@ public final class Run {
                     }
                     break;
                 case "undone":
-                    if (id != null) {
+                    if (taskId != null) {
                         JSONArray d = r.optJSONArray("done"), nd = new JSONArray();
-                        if (d != null) for (int i = 0; i < d.length(); i++) if (!id.equals(d.optString(i))) nd.put(d.optString(i));
+                        if (d != null) for (int i = 0; i < d.length(); i++) if (!taskId.equals(d.optString(i))) nd.put(d.optString(i));
                         r.put("done", nd);
                     }
                     break;
