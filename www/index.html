@@ -133,11 +133,12 @@ svg{display:block}
 .qhead h2{font:600 22px NextText,Rubik,system-ui,sans-serif;margin:0}
 .link{border:0;background:none;color:var(--mute);text-decoration:underline;text-underline-offset:3px;padding:10px 4px;font-size:15px}
 #list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.row{display:grid;grid-template-columns:30px 44px minmax(0,1fr) auto 42px;align-items:center;background:var(--glass);border:1px solid var(--edge);border-radius:14px;min-height:56px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.row{display:grid;grid-template-columns:42px 44px minmax(0,1fr) auto 42px;align-items:center;background:var(--glass);border:1px solid var(--edge);border-radius:14px;min-height:56px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .row.cur{border-color:color-mix(in srgb,var(--c) 70%,#fff);background:rgba(255,255,255,.06)}
 .row.done .nm{text-decoration:line-through;color:var(--mute)}
-.row.drag{position:relative;z-index:2;background:#141418;border-color:var(--c)}
-.h{touch-action:none;cursor:grab;display:grid;place-items:center;height:54px;color:var(--mute);padding-left:6px}
+.row.drag{position:relative;z-index:2;background:#1a1a20;border-color:rgba(255,255,255,.5);transform:scale(1.02);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.row.drag .h{cursor:grabbing;color:var(--ink)}
+.h{touch-action:none;cursor:grab;display:grid;place-items:center;height:56px;color:var(--mute);padding-left:4px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .st{width:44px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center}
 .st>span{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--c);color:#e6e6ee;display:grid;place-items:center;font:600 12px NextText,Rubik,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .row.done .st>span{opacity:.3}
@@ -562,15 +563,18 @@ $('#add').addEventListener('submit',e=>{e.preventDefault();const n=$('#aName'),d
   if(sample){tasks=[];sample=false}
   tasks.push({id:uid(),name,sec:s,c:pickCol()});n.value='';d.value='';d.placeholder='25 min';edited();n.focus()});
 
-/* drag to reorder */
-list.addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h)return;e.preventDefault();const li=h.closest('li');
-  try{h.setPointerCapture(e.pointerId)}catch(x){}li.classList.add('drag');
-  const move=ev=>{const y=ev.clientY,rows=[...list.children].filter(r=>r!==li);const tgt=rows.find(r=>{const b=r.getBoundingClientRect();return y<b.top+b.height/2});
+/* drag to reorder: listeners sit on the window, so the drag keeps going after the row moves in the list */
+let drag=null;
+list.addEventListener('pointerdown',e=>{const h=e.target.closest('.h');if(!h||drag)return;const li=h.closest('li');if(!li||!li.dataset.id)return;e.preventDefault();
+  drag={li,id:e.pointerId,y:e.clientY,raf:0};li.classList.add('drag');
+  const place=()=>{const y=drag.y,rows=[...list.children].filter(r=>r!==li);const tgt=rows.find(r=>{const b=r.getBoundingClientRect();return y<b.top+b.height/2});
     if(tgt){if(li.nextElementSibling!==tgt)list.insertBefore(li,tgt)}else if(list.lastElementChild!==li)list.appendChild(li)};
-  const up=()=>{h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);li.classList.remove('drag');
+  const edge=()=>{if(!drag)return;const H=innerHeight,y=drag.y,z=80;let d=0;if(y<z)d=-(z-y)/5;else if(y>H-z)d=(y-(H-z))/5;if(d){scrollBy(0,d);place()}drag.raf=requestAnimationFrame(edge)};
+  const move=ev=>{if(!drag||ev.pointerId!==drag.id)return;ev.preventDefault();drag.y=ev.clientY;place()};
+  const up=ev=>{if(!drag||ev.pointerId!==drag.id)return;removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);cancelAnimationFrame(drag.raf);drag=null;li.classList.remove('drag');
     const ids=[...list.children].map(r=>r.dataset.id),nt=ids.map(id=>tasks.find(t=>t.id===id)).filter(Boolean);
-    if(nt.length===tasks.length&&nt.some((t,i)=>t!==tasks[i])){tasks=nt;edited()}else renderList()};
-  h.addEventListener('pointermove',move);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)});
+    if(nt.length===tasks.length&&nt.some((t,k)=>t!==tasks[k])){tasks=nt;edited()}else renderList()};
+  addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',up);addEventListener('pointercancel',up);drag.raf=requestAnimationFrame(edge)});
 
 /* Android: permissions and state from the native side */
 const perm=$('#perm');
