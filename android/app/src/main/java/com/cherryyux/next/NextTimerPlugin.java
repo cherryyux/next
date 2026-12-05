@@ -4,8 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.app.NotificationManager;
-import android.content.BroadcastReceiver;
-import android.content.IntentFilter;
 import android.database.Cursor;
 import android.os.Environment;
 import androidx.core.content.FileProvider;
@@ -133,10 +131,10 @@ public class NextTimerPlugin extends Plugin {
         apply(call, "hold");
     }
 
-    /** Downloads the newest APK with the system download manager and opens the installer. */
+    /** Starts downloading the newest APK with the system download manager; the page polls updateStatus. */
     @PluginMethod
     public void installUpdate(PluginCall call) {
-        final Context c = getContext();
+        Context c = getContext();
         String url = call.getString("url");
         if (url == null) {
             call.reject("no url");
@@ -150,55 +148,79 @@ public class NextTimerPlugin extends Plugin {
             return;
         }
         try {
-            final File dir = c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            final File apk = new File(dir, "next-update.apk");
-            if (apk.exists()) apk.delete();
             DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+            long old = c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).getLong("updId", -1);
+            if (old >= 0) dm.remove(old);
+            File apk = updateFile(c);
+            if (apk.exists()) apk.delete();
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url))
                 .setTitle("Next update")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
                 .setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, "next-update.apk");
-            final long id = dm.enqueue(req);
-            BroadcastReceiver done = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context ctx, Intent intent) {
-                    if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
-                    try {
-                        ctx.unregisterReceiver(this);
-                    } catch (Exception ignored) {
-                        // already gone
-                    }
-                    boolean ok = false;
-                    Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id));
-                    if (cur != null) {
-                        if (cur.moveToFirst()) {
-                            int col = cur.getColumnIndex(DownloadManager.COLUMN_STATUS);
-                            ok = col >= 0 && cur.getInt(col) == DownloadManager.STATUS_SUCCESSFUL;
-                        }
-                        cur.close();
-                    }
-                    if (!ok || !apk.exists()) {
-                        notifyListeners("updateFailed", new JSObject());
-                        return;
-                    }
-                    Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apk);
-                    Intent install = new Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(uri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try {
-                        ctx.startActivity(install);
-                    } catch (Exception e) {
-                        notifyListeners("updateFailed", new JSObject());
-                    }
-                }
-            };
-            IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-            if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(done, f, Context.RECEIVER_EXPORTED);
-            else c.registerReceiver(done, f);
+            long id = dm.enqueue(req);
+            c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).edit().putLong("updId", id).commit();
             call.resolve(new JSObject());
         } catch (Exception e) {
             call.reject(e.getMessage() == null ? "download failed" : e.getMessage());
+        }
+    }
+
+    private static File updateFile(Context c) {
+        return new File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "next-update.apk");
+    }
+
+    /** state: none, waiting, running, paused, done, failed; with bytes so far, total and the failure reason. */
+    @PluginMethod
+    public void updateStatus(PluginCall call) {
+        Context c = getContext();
+        JSObject o = new JSObject();
+        long id = c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).getLong("updId", -1);
+        o.put("state", "none");
+        if (id >= 0) {
+            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+            Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (cur != null) {
+                if (cur.moveToFirst()) {
+                    int st = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    o.put("done", cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)));
+                    o.put("total", cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)));
+                    o.put("reason", cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)));
+                    String state = st == DownloadManager.STATUS_SUCCESSFUL ? "done"
+                        : st == DownloadManager.STATUS_FAILED ? "failed"
+                        : st == DownloadManager.STATUS_PAUSED ? "paused"
+                        : st == DownloadManager.STATUS_PENDING ? "waiting" : "running";
+                    if ("done".equals(state) && !updateFile(c).exists()) state = "failed";
+                    o.put("state", state);
+                }
+                cur.close();
+            }
+        }
+        call.resolve(o);
+    }
+
+    /** Opens Android's installer for the downloaded APK. */
+    @PluginMethod
+    public void openUpdate(PluginCall call) {
+        Context c = getContext();
+        try {
+            File apk = updateFile(c);
+            if (!apk.exists()) {
+                call.reject("no file");
+                return;
+            }
+            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", apk);
+            Intent install = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            Activity a = getActivity();
+            if (a != null) a.startActivity(install);
+            else c.startActivity(install);
+            call.resolve(new JSObject());
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? "could not open the installer" : e.getMessage());
         }
     }
 

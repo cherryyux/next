@@ -629,13 +629,23 @@ if(NATIVE){
   P.status().then(showPerm).catch(()=>{});sync();
   /* tell the user when a newer APK is on GitHub, and install it from inside the app */
   const APK_URL='https://github.com/cherryyux/next/releases/latest/download/next.apk',upd=$('#upd');
-  const checkUpdate=async()=>{try{const mine=(await (await fetch('version.json',{cache:'no-store'})).json()).build;const r=await fetch('https://api.github.com/repos/cherryyux/next/releases/latest',{cache:'no-store'});if(!r.ok)return;
-    const tag=(await r.json()).tag_name||'',n=+(tag.split('.')[1]||0);if(n>mine&&!upd.querySelector('button')){upd.innerHTML=`<button type="button" class="pill" id="updB">New version 1.${n} is ready. Tap to update</button>`;upd.hidden=false}}catch(e){}};
-  upd.addEventListener('click',async e=>{const b=e.target.closest('#updB');if(!b)return;
-    try{const r=await P.installUpdate({url:APK_URL});if(r&&r.needsPermission)toast('Allow Next to install apps, then come back and tap Update again');else{b.textContent='Downloading the update…';b.disabled=true}}
-    catch(x){location.href=APK_URL}});
-  P.addListener('updateFailed',()=>{const b=$('#updB');if(b){b.disabled=false;b.textContent='Download failed. Tap to try again'}});
-  checkUpdate();document.addEventListener('visibilitychange',()=>{if(!document.hidden){const b=$('#updB');if(b&&b.disabled){b.disabled=false;b.textContent='Tap to update'}checkUpdate()}});
+  let mineP=null;const myBuild=()=>mineP||(mineP=fetch('version.json',{cache:'no-store'}).then(r=>r.json()).then(j=>+j.build||0).catch(()=>0));let latestN=0;
+  const checkUpdate=async()=>{try{const mine=await myBuild();const r=await fetch('https://api.github.com/repos/cherryyux/next/releases/latest',{cache:'no-store'});if(!r.ok)return;
+    const tag=(await r.json()).tag_name||'',n=+(tag.split('.')[1]||0);latestN=n;if(n>mine&&!$('#updB'))updBtn(`New version 1.${n} is ready. Tap to update`,'start')}catch(e){}};
+  let pollT=0,opened=false;
+  const updBtn=(txt,mode)=>{let b=$('#updB');if(!b){upd.innerHTML='<button type="button" class="pill" id="updB"></button>';b=$('#updB');upd.hidden=false}b.textContent=txt;b.dataset.mode=mode||'start'};
+  const updLink=on=>{let a=$('#updAlt');if(on&&!a){upd.insertAdjacentHTML('beforeend','<button type="button" class="link" id="updAlt">Download in the browser instead</button>')}else if(!on&&a)a.remove()};
+  const poll=async()=>{clearTimeout(pollT);let r;try{r=await P.updateStatus()}catch(x){return}
+    const mine=await myBuild();if(r.state!=='none'&&!(+ls.get('next.updFor',0)>mine))return;
+    if(r.state==='running'||r.state==='waiting'||r.state==='paused'){const pc=r.total>0?Math.floor(100*r.done/r.total):0;updBtn(r.state==='running'?`Downloading the update… ${pc}%`:r.state==='paused'?'Download paused, waiting for the connection…':'Download waiting to start…','busy');pollT=setTimeout(poll,1000);return}
+    if(r.state==='done'){updBtn('Update downloaded. Tap to install','install');if(!opened){opened=true;P.openUpdate().catch(()=>{})}return}
+    if(r.state==='failed'){updBtn(`Download failed (code ${r.reason}). Tap to try again`,'start');updLink(true)}};
+  upd.addEventListener('click',async e=>{if(e.target.id==='updAlt'){location.href=APK_URL;return}const b=e.target.closest('#updB');if(!b)return;
+    if(b.dataset.mode==='busy')return;
+    if(b.dataset.mode==='install'){P.openUpdate().catch(()=>{updBtn('Tap to try again','start');updLink(true)});return}
+    try{const r=await P.installUpdate({url:APK_URL});if(r&&r.needsPermission){toast('Allow Next to install apps, then come back and tap Update again');return}opened=false;ls.set('next.updFor',Math.max(latestN,(await myBuild())+1));updLink(false);updBtn('Downloading the update…','busy');pollT=setTimeout(poll,800)}
+    catch(x){updBtn('Tap to try again','start');updLink(true)}});
+  checkUpdate();poll();document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkUpdate();poll()}});
 }
 /* account sync: saved lists, the current list and settings live in the user's Supabase account; a small copy stays here for offline use */
 const SB_URL='https://jurswrdikcvtemheszar.supabase.co',SB_KEY='sb_publishable_M3ilDljEZCV7ov4ivw2Idg_YwmyDvcu';
