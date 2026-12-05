@@ -95,9 +95,9 @@ svg{display:block}
 .so{border:1px solid var(--edge);background:rgba(255,255,255,.03);border-radius:16px;padding:8px;display:grid;gap:6px;text-align:left;font-weight:500;font-size:14px}
 .so canvas{width:100%;height:120px;display:block}
 .so.on{border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.07)}
-.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;justify-items:center}
-.cb{border:0;background:none;padding:2px 0;display:grid;justify-items:center;gap:6px;color:var(--mute);font-size:12px;font-weight:500;min-width:64px}
-.cb .ic{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--ink)}
+.ctl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;justify-items:center}
+.cb{border:0;background:none;padding:2px 0;display:grid;justify-items:center;gap:6px;color:var(--mute);font-size:12px;font-weight:500;min-width:0;width:100%}
+.cb .ic{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--ink)}
 .cb:active .ic{background:rgba(255,255,255,.14)}
 .cb.hi .ic{background:rgba(255,255,255,.14);color:color-mix(in srgb,var(--n,var(--c)) 45%,#fff)}
 .cb.hi{color:var(--ink)}
@@ -112,6 +112,7 @@ svg{display:block}
 .sumt th{text-align:left;color:var(--mute);font-weight:500;padding:4px 0;border-bottom:1px solid var(--edge)}
 .sumt td{padding:7px 0;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
 .sumt th+th,.sumt td+td{text-align:right;white-space:nowrap;padding-left:10px;font-variant-numeric:tabular-nums}
+.rec{display:block;color:var(--mute);font-size:13px;margin-left:18px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:10px;vertical-align:1px}
 .sumt td.over{color:#fff;font-weight:700}
 .qhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px}
@@ -226,6 +227,7 @@ const pad=n=>String(n).padStart(2,'0');
 const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1e3)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return h?`${h}:${pad(m)}:${pad(r)}`:`${m}:${pad(r)}`};
 const tod=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const dur=s=>{s=Math.round(s);if(s<60)return s+' s';const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;if(h)return h+' h'+(m?' '+m:'');return m+' min'+(r?' '+r+' s':'')};
+const durR=s=>dur(s>=600?Math.round(s/60)*60:Math.round(s));
 const parse=v=>{v=String(v).trim().toLowerCase().replace(',','.');let m;
   if(!v)return 0;
   if(m=v.match(/^(\d+):(\d{1,2})$/))return(+m[1]*60+ +m[2])*60;
@@ -241,6 +243,7 @@ const I={
   x:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   pause:'<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>',
   play:'<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>',
+  restart:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>',
   plus:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   skip:'<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5.5v13a1 1 0 0 0 1.55.83L15 13.2V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v4.8L5.55 4.67A1 1 0 0 0 4 5.5z"/></svg>',
   stop:'<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>'
@@ -297,10 +300,10 @@ const W={
   pause(){if(run.ph==='run'){run.left=run.end-now();run.acc+=now()-run.seg;run.ph='pause'}},
   resume(){if(run.ph==='pause'){run.end=now()+run.left;run.seg=now();run.ph='run'}},
   extend({sec}){const ms=sec*1e3;if(run.ph==='run'){run.end+=ms;run.len+=ms}else if(run.ph==='pause'){run.left+=ms;run.len+=ms}else if(run.ph==='ring'){run.end=now()+ms;run.seg=now();run.len=run.acc+ms;run.ph='run'}},
-  next(){const c=curT(),a=run.acc+(run.ph==='run'?now()-run.seg:0);run.log.push({name:c.name,plan:c.sec,act:Math.round(a/1e3),c:c.c});run.done.push(c.id);const n=nextT();
+  next(){const c=curT(),a=(run.prev||0)+run.acc+(run.ph==='run'?now()-run.seg:0);run.log.push({name:c.name,plan:c.sec,act:Math.round(a/1e3),c:c.c,re:run.restarts||0});run.prev=0;run.restarts=0;run.done.push(c.id);const n=nextT();
     if(n){run.cur=n.id;run.ph='run';run.end=now()+n.sec*1e3;run.seg=now();run.acc=0;run.len=n.sec*1e3;run.ring=0}else{run.cur=null;run.ph='done';run.t1=now()}},
   hold(){W.next();if(run.ph==='run'){run.left=run.len;run.acc=0;run.ph='pause'}},
-  redo(){const c=curT();if(!c||run.ph==='done')return;run.ph='run';run.end=now()+c.sec*1e3;run.seg=now();run.acc=0;run.len=c.sec*1e3;run.ring=0},
+  redo(){const c=curT();if(!c||run.ph==='done')return;run.prev=(run.prev||0)+run.acc+(run.ph==='run'?now()-run.seg:0);run.restarts=(run.restarts||0)+1;run.ph='run';run.end=now()+c.sec*1e3;run.seg=now();run.acc=0;run.len=c.sec*1e3;run.ring=0},
   undone({id}){if(run)run.done=run.done.filter(x=>x!==id)},
   stop(){run=null},
   queue({queue}){if(!run||run.ph==='done')return;const c=curT();run.q=queue.some(t=>t.id===run.cur)?queue:[c,...queue]},
@@ -349,7 +352,7 @@ const renderDeck=()=>{
   if(ph==='done'){const L=run.log,pl=L.reduce((a,l)=>a+l.plan,0),ac=L.reduce((a,l)=>a+l.act,0);
     deck.innerHTML=`<p class="now">Finished at ${tod(run.t1)}</p><h2 class="tname">All done</h2>
       <div class="big"><b class="num neon">${ac>=3600?Math.floor(ac/3600)+'<i class="k">:</i>'+pad(Math.floor(ac%3600/60)):ac>=60?Math.round(ac/60):ac}</b><span class="unit">${ac>=3600?'hours':ac>=60?'minutes':'seconds'} spent, ${dur(pl)} planned</span></div>
-      <table class="sumt"><thead><tr><th>Task</th><th>Plan</th><th>Actual</th></tr></thead><tbody>${L.map(l=>`<tr><td><i class="dot" style="--c:${colOf(l)}"></i>${esc(l.name)}</td><td>${dur(l.plan)}</td><td class="${l.act>l.plan+59?'over':''}">${dur(l.act)}</td></tr>`).join('')}</tbody></table>
+      <table class="sumt"><thead><tr><th>Task</th><th>Plan</th><th>Actual</th></tr></thead><tbody>${L.map(l=>`<tr><td><i class="dot" style="--c:${colOf(l)}"></i>${esc(l.name)}${l.re?`<span class="rec">restarted ${l.re}×</span>`:''}</td><td>${dur(l.plan)}</td><td class="${l.act>l.plan+59?'over':''}">${durR(l.act)}</td></tr>`).join('')}</tbody></table>
       ${saveBox()}
       ${left().length?`<button class="pill go" data-a="start">${I.play}Start ${left().length} more task${left().length>1?'s':''}</button>`:''}
       <button class="pill go" data-a="stop">Back to the list</button>`;return}
@@ -361,10 +364,12 @@ const renderDeck=()=>{
     ${strip(segs,true)}
     <div class="ctl">
       ${ph==='pause'?`<button class="cb" data-a="resume"><span class="ic">${I.play}</span><span class="lb">${ready?'Start':'Resume'}</span></button>`:`<button class="cb" data-a="pause"><span class="ic">${I.pause}</span><span class="lb">Pause</span></button>`}
+      <button class="cb" data-a="redo"><span class="ic">${I.restart}</span><span class="lb">Restart</span></button>
       <button class="cb" data-a="extend"><span class="ic">${I.plus}</span><span class="lb">5 min</span></button>
       <button class="cb hi" data-a="next"><span class="ic">${I.skip}</span><span class="lb">${n?'Next':'Finish'}</span></button>
       <button class="cb" data-a="stop" id="stopB"><span class="ic">${I.stop}</span><span class="lb">Stop</span></button>
     </div>
+    <p class="upnext" id="reline"${run.restarts?'':' hidden'}></p>
     <p class="upnext">${n?`Up next: <b>${esc(n.name)}</b>, ${dur(n.sec)}`:'This is the last task'}</p>`;
   stopArm=0;lastCur=run.cur};
 const renderOv=()=>{
@@ -406,6 +411,7 @@ const tick=()=>{
   if(!run){const f=$('#fin'),L=left();if(f)f.textContent=L.length?'Done around '+tod(T+L.reduce((a,t)=>a+t.sec,0)*1e3):''}
   else if(run.ph==='run'||run.ph==='pause'){
     const rem=run.ph==='run'?run.end-T:run.left,cd=$('#cd');
+    const rl=$('#reline');if(rl&&run.restarts){const so=(run.prev||0)+run.acc+(run.ph==='run'?T-run.seg:0);rl.innerHTML=`Restarted <b>${run.restarts} time${run.restarts>1?'s':''}</b>, ${durR(so/1e3)} on this task`}
     if(cd){cd.textContent=clock(rem);$('#ends').textContent=run.ph==='run'?'ends at '+tod(run.end):'paused';
       const i=deck.querySelector('.seg.cur i');if(i)i.style.setProperty('--p',Math.min(100,Math.max(0,100*(1-rem/run.len)))+'%')}
     const c=curT();title=clock(rem)+' '+(c?c.name:'')}

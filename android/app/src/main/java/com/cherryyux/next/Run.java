@@ -113,8 +113,11 @@ public final class Run {
 
     private static void advance(JSONObject r, long t) throws JSONException {
         JSONObject c = cur(r);
-        long a = r.optLong("acc") + ("run".equals(r.optString("ph")) ? t - r.optLong("seg") : 0);
+        long a = r.optLong("prev") + r.optLong("acc") + ("run".equals(r.optString("ph")) ? t - r.optLong("seg") : 0);
         JSONObject l = new JSONObject();
+        l.put("re", r.optInt("restarts", 0));
+        r.put("prev", 0);
+        r.put("restarts", 0);
         l.put("name", c != null ? c.optString("name") : "");
         l.put("plan", c != null ? c.optLong("sec") : 0);
         l.put("act", Math.round(a / 1000.0));
@@ -222,6 +225,8 @@ public final class Run {
                     break;
                 case "redo":
                     if (!"done".equals(ph)) {
+                        r.put("prev", r.optLong("prev") + r.optLong("acc") + ("run".equals(ph) ? t - r.optLong("seg") : 0));
+                        r.put("restarts", r.optInt("restarts", 0) + 1);
                         JSONObject c = cur(r);
                         long len = (c != null ? c.optLong("sec") : 0) * 1000L;
                         r.put("ph", "run");
