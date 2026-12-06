@@ -118,6 +118,7 @@ public final class Run {
         l.put("re", r.optInt("restarts", 0));
         r.put("prev", 0);
         r.put("restarts", 0);
+        l.put("id", c != null ? c.optString("id") : "");
         l.put("name", c != null ? c.optString("name") : "");
         l.put("plan", c != null ? c.optLong("sec") : 0);
         l.put("act", Math.round(a / 1000.0));
