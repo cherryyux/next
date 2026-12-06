@@ -24,6 +24,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
+body::before{content:'';position:fixed;top:0;left:0;right:0;height:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));background:var(--bg);z-index:9;pointer-events:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 NextText,Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -683,18 +684,18 @@ if(NATIVE){
   let mineP=null;const myBuild=()=>mineP||(mineP=fetch('version.json',{cache:'no-store'}).then(r=>r.json()).then(j=>+j.build||0).catch(()=>0));let latestN=0;
   const checkUpdate=async()=>{try{const mine=await myBuild();const r=await fetch('https://api.github.com/repos/cherryyux/next/releases/latest',{cache:'no-store'});if(!r.ok)return;
     const tag=(await r.json()).tag_name||'',n=+(tag.split('.')[1]||0);latestN=n;if(n>mine&&!$('#updB'))updBtn(`New version 1.${n} is ready. Tap to update`,'start')}catch(e){}};
-  let pollT=0,opened=false;
+  let pollT=0,opened=false,lastB=-1,lastT=0;
   const updBtn=(txt,mode)=>{let b=$('#updB');if(!b){upd.innerHTML='<button type="button" class="pill" id="updB"></button>';b=$('#updB');upd.hidden=false}b.textContent=txt;b.dataset.mode=mode||'start'};
   const updLink=on=>{let a=$('#updAlt');if(on&&!a){upd.insertAdjacentHTML('beforeend','<button type="button" class="link" id="updAlt">Download in the browser instead</button>')}else if(!on&&a)a.remove()};
   const poll=async()=>{clearTimeout(pollT);let r;try{r=await P.updateStatus()}catch(x){return}
     const mine=await myBuild();if(r.state!=='none'&&!(+ls.get('next.updFor',0)>mine))return;
-    if(r.state==='running'||r.state==='waiting'||r.state==='paused'){const pc=r.total>0?Math.floor(100*r.done/r.total):0;updBtn(r.state==='running'?`Downloading the update… ${pc}%`:r.state==='paused'?'Download paused, waiting for the connection…':'Download waiting to start…','busy');pollT=setTimeout(poll,1000);return}
+    if(r.state==='running'||r.state==='waiting'||r.state==='paused'){const t=Date.now();if(r.done!==lastB){lastB=r.done;lastT=t}if(t-lastT>20000)updLink(true);const pc=r.total>0?Math.floor(100*r.done/r.total):0;updBtn(r.state==='running'?`Downloading the update… ${pc}%`:r.state==='paused'?'Download paused, waiting for the connection…':'Download waiting to start…','busy');pollT=setTimeout(poll,1000);return}
     if(r.state==='done'){updBtn('Update downloaded. Tap to install','install');if(!opened){opened=true;P.openUpdate().catch(()=>{})}return}
     if(r.state==='failed'){updBtn(`Download failed (code ${r.reason}). Tap to try again`,'start');updLink(true)}};
   upd.addEventListener('click',async e=>{if(e.target.id==='updAlt'){location.href=APK_URL;return}const b=e.target.closest('#updB');if(!b)return;
     if(b.dataset.mode==='busy')return;
     if(b.dataset.mode==='install'){P.openUpdate().catch(()=>{updBtn('Tap to try again','start');updLink(true)});return}
-    try{const r=await P.installUpdate({url:APK_URL});if(r&&r.needsPermission){toast('Allow Next to install apps, then come back and tap Update again');return}opened=false;ls.set('next.updFor',Math.max(latestN,(await myBuild())+1));updLink(false);updBtn('Downloading the update…','busy');pollT=setTimeout(poll,800)}
+    try{const r=await P.installUpdate({url:APK_URL});if(r&&r.needsPermission){toast('Allow Next to install apps, then come back and tap Update again');return}opened=false;lastB=-1;lastT=Date.now();ls.set('next.updFor',Math.max(latestN,(await myBuild())+1));updLink(false);updBtn('Downloading the update…','busy');pollT=setTimeout(poll,800)}
     catch(x){updBtn('Tap to try again','start');updLink(true)}});
   checkUpdate();poll();document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkUpdate();poll()}});
 }

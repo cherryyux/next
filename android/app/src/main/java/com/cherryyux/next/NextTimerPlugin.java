@@ -4,7 +4,11 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.app.NotificationManager;
-import android.database.Cursor;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.os.Environment;
 import androidx.core.content.FileProvider;
 import java.io.File;
@@ -131,7 +135,13 @@ public class NextTimerPlugin extends Plugin {
         apply(call, "hold");
     }
 
-    /** Starts downloading the newest APK with the system download manager; the page polls updateStatus. */
+    /* The APK is fetched by the app itself: the system download manager sometimes queues it and never starts. */
+    private static volatile String dlState = "none";
+    private static volatile long dlDone = 0, dlTotal = -1;
+    private static volatile int dlReason = 0;
+    private static volatile Thread dlThread = null;
+
+    /** Starts downloading the newest APK; the page polls updateStatus. */
     @PluginMethod
     public void installUpdate(PluginCall call) {
         Context c = getContext();
@@ -147,57 +157,116 @@ public class NextTimerPlugin extends Plugin {
             call.resolve(o);
             return;
         }
-        try {
-            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
-            long old = c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).getLong("updId", -1);
-            if (old >= 0) dm.remove(old);
-            File apk = updateFile(c);
-            if (apk.exists()) apk.delete();
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url))
-                .setTitle("Next update")
-                .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(true)
-                .setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, "next-update.apk");
-            long id = dm.enqueue(req);
-            c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).edit().putLong("updId", id).commit();
+        dropOldDownload(c);
+        Thread t = dlThread;
+        if (t != null && t.isAlive()) {
             call.resolve(new JSObject());
-        } catch (Exception e) {
-            call.reject(e.getMessage() == null ? "download failed" : e.getMessage());
+            return;
         }
+        final Context app = c.getApplicationContext();
+        dlState = "waiting";
+        dlDone = 0;
+        dlTotal = -1;
+        dlReason = 0;
+        app.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).edit().putBoolean("updReady", false).commit();
+        t = new Thread(() -> fetch(app, url), "next-update");
+        dlThread = t;
+        t.start();
+        call.resolve(new JSObject());
+    }
+
+    private static void fetch(Context c, String url) {
+        File apk = updateFile(c);
+        File part = new File(apk.getParentFile(), "next-update.part");
+        HttpURLConnection con = null;
+        try {
+            if (apk.getParentFile() != null) apk.getParentFile().mkdirs();
+            if (apk.exists()) apk.delete();
+            String where = url;
+            int code = 0;
+            for (int hop = 0; hop < 6; hop++) {
+                con = (HttpURLConnection) new URL(where).openConnection();
+                con.setInstanceFollowRedirects(false);
+                con.setConnectTimeout(20000);
+                con.setReadTimeout(30000);
+                con.setRequestProperty("User-Agent", "Next-app");
+                code = con.getResponseCode();
+                if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
+                    where = new URL(new URL(where), con.getHeaderField("Location")).toString();
+                    con.disconnect();
+                    con = null;
+                    continue;
+                }
+                break;
+            }
+            if (con == null || code != 200) {
+                dlReason = code;
+                dlState = "failed";
+                return;
+            }
+            dlTotal = con.getContentLengthLong();
+            dlState = "running";
+            try (InputStream in = con.getInputStream(); OutputStream out = new FileOutputStream(part)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                long got = 0;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                    got += n;
+                    dlDone = got;
+                }
+            }
+            if (dlTotal > 0 && dlDone != dlTotal) {
+                dlReason = -2;
+                dlState = "failed";
+                part.delete();
+                return;
+            }
+            if (!part.renameTo(apk)) {
+                dlReason = -3;
+                dlState = "failed";
+                return;
+            }
+            c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).edit().putBoolean("updReady", true).commit();
+            dlState = "done";
+        } catch (Exception e) {
+            dlReason = -1;
+            dlState = "failed";
+            part.delete();
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    /** Clears a download left in the system download manager by older versions. */
+    private static void dropOldDownload(Context c) {
+        android.content.SharedPreferences p = c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE);
+        long old = p.getLong("updId", -1);
+        if (old < 0) return;
+        try {
+            ((DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE)).remove(old);
+        } catch (Exception ignored) {
+        }
+        p.edit().remove("updId").commit();
     }
 
     private static File updateFile(Context c) {
         return new File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "next-update.apk");
     }
 
-    /** state: none, waiting, running, paused, done, failed; with bytes so far, total and the failure reason. */
+    /** state: none, waiting, running, done, failed; with bytes so far, total and the failure reason. */
     @PluginMethod
     public void updateStatus(PluginCall call) {
         Context c = getContext();
+        dropOldDownload(c);
         JSObject o = new JSObject();
-        long id = c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).getLong("updId", -1);
-        o.put("state", "none");
-        if (id >= 0) {
-            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
-            Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id));
-            if (cur != null) {
-                if (cur.moveToFirst()) {
-                    int st = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                    o.put("done", cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)));
-                    o.put("total", cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)));
-                    o.put("reason", cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)));
-                    String state = st == DownloadManager.STATUS_SUCCESSFUL ? "done"
-                        : st == DownloadManager.STATUS_FAILED ? "failed"
-                        : st == DownloadManager.STATUS_PAUSED ? "paused"
-                        : st == DownloadManager.STATUS_PENDING ? "waiting" : "running";
-                    if ("done".equals(state) && !updateFile(c).exists()) state = "failed";
-                    o.put("state", state);
-                }
-                cur.close();
-            }
-        }
+        String st = dlState;
+        if ("none".equals(st) && c.getSharedPreferences(Run.PREFS, Context.MODE_PRIVATE).getBoolean("updReady", false)) st = "done";
+        if ("done".equals(st) && !updateFile(c).exists()) st = "none";
+        o.put("state", st);
+        o.put("done", dlDone);
+        o.put("total", dlTotal);
+        o.put("reason", dlReason);
         call.resolve(o);
     }
 
