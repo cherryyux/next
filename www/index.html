@@ -291,12 +291,12 @@ let dt=ls.get('next.today',null);
 const doneSet=()=>{if(!dt||dt.date!==today()||!Array.isArray(dt.ids)){dt={date:today(),ids:[]};ls.set('next.today',dt)}return new Set(dt.ids)};
 let hist=ls.get('next.hist',{});if(!hist||typeof hist!=='object')hist={};
 const saveHist=()=>{ls.set('next.hist',hist);if(window.__push)window.__push()};
-const histAdd=(id,info)=>{const k=today(),t=tasks.find(x=>x.id===id)||{},day=hist[k]||(hist[k]={}),o=day[id]&&!day[id].off?day[id]:null,T=Date.now();
+const histAdd=(id,info)=>{try{histAdd0(id,info)}catch(e){}};
+const histAdd0=(id,info)=>{const k=today(),t=tasks.find(x=>x.id===id)||{},day=hist[k]||(hist[k]={}),o=day[id]&&!day[id].off?day[id]:null,T=Date.now();
   let act=o?o.act:null,n=o?o.n||1:1;if(info&&info.act!=null){if(o&&o.act!=null&&info.again){act=o.act+info.act;n=n+1}else act=info.act}
   day[id]={name:t.name||(info&&info.name)||(o&&o.name)||'',sec:t.sec||(o&&o.sec)||0,c:(t.c!=null?t.c:(o&&o.c))|0,col:t.id?colOf(t):(o&&o.col)||COL[0],act,re:(info&&info.re)||(o&&o.re)||0,n,at:o?o.at:T,t:T};saveHist()};
 const histOff=id=>{const day=hist[today()];if(day&&day[id]&&!day[id].off){day[id]={...day[id],off:true,t:Date.now()};saveHist()}};
 const markDone=(ids,info)=>{const d=doneSet();let ch=false;for(const id of ids)if(!d.has(id)){dt.ids.push(id);ch=true;histAdd(id,info&&info[id]?{...info[id],again:true}:undefined)}else if(info&&info[id])histAdd(id,{...info[id],again:false});if(ch)ls.set('next.today',dt)};
-(()=>{const d=doneSet();for(const id of d){const day=hist[today()];if(!day||!day[id])histAdd(id)}})();
 const clearDone=()=>{dt={date:today(),ids:[]};ls.set('next.today',dt)};
 const left=()=>{const d=doneSet();return tasks.filter(t=>!d.has(t.id)||(run&&run.ph!=='done'&&t.id===run.cur))};
 const qOut=()=>left().map(t=>({...t,col:colOf(t)}));
@@ -308,6 +308,8 @@ const colOrder=()=>Array.from({length:COL.length},(_,i)=>i);
 const pickCol=()=>{const used=new Set(tasks.map(t=>t.c)),ord=colOrder();for(const i of ord)if(!used.has(i))return i;const last=tasks.length?tasks[tasks.length-1].c:ord[ord.length-1];return ord[(ord.indexOf(last)+1)%ord.length]};
 if(!Array.isArray(tasks)){tasks=[];SAMPLE.forEach(([n,m])=>tasks.push({id:uid(),name:n,sec:m*60,c:pickCol()}));sample=true}
 tasks.forEach((t,i)=>{if(typeof t.c!=='number')t.c=i%COL.length});
+/* today's ticks from before the history existed go into it once; history must never stop the app */
+try{const d=doneSet();for(const id of d){const day=hist[today()];if(!day||!day[id])histAdd(id)}}catch(e){}
 const saveTasks=()=>{ls.set('next.tasks',tasks);ls.set('next.sample',sample)};
 /* saved lists */
 let lists=ls.get('next.lists',[]);if(!Array.isArray(lists))lists=[];
