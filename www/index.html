@@ -195,6 +195,8 @@ svg{display:block}
 .ovq{font-size:18px;margin-top:6px!important}
 .ovgo{min-height:64px;font-size:20px;padding:10px 30px;display:grid;gap:0;line-height:1.2}
 .ovgo small{font-weight:400;font-size:14px;opacity:.75}
+.ovbtns{display:grid;gap:12px;justify-items:center}
+.ovkeep{background:rgba(255,255,255,.08)!important;color:var(--ink)!important;box-shadow:none!important;border:1px solid color-mix(in srgb,var(--c) 55%,transparent)!important}
 .ovrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .ovrow button{border:0;background:rgba(255,255,255,.08);border-radius:999px;min-height:46px;padding:0 18px;font-weight:500}
 @keyframes flick{0%,6%,8.5%,11%,63%,64.5%,100%{opacity:1}7%,10%,64%{opacity:.25}}
@@ -328,17 +330,21 @@ const P=NATIVE?CAP.registerPlugin('NextTimer'):null;
 let run=NATIVE?null:ls.get('next.run',null);
 const curT=()=>run&&run.q.find(t=>t.id===run.cur);
 const nextT=()=>run&&run.q.find(t=>t.id!==run.cur&&!run.done.includes(t.id));
-const STALE=15*60*1e3;
+const STALE=15*60*1e3,CHECK=20*60*1e3;
+/* active time on the current task, and how far past the plan it is */
+const actv=T=>run.acc+(run.ph==='run'?T-run.seg:0);
+const extra=T=>Math.max(0,actv(T)-(run.base||0));
 const isStale=()=>!!run&&run.ph==='ring'&&now()-run.ring>STALE;
 const W={
-  start({queue}){const t=queue[0];run={q:queue,cur:t.id,ph:'run',end:now()+t.sec*1e3,seg:now(),acc:0,left:0,len:t.sec*1e3,ring:0,done:[],log:[],t0:now(),t1:0}},
+  start({queue}){const t=queue[0];run={q:queue,cur:t.id,ph:'run',end:now()+t.sec*1e3,seg:now(),acc:0,left:0,len:t.sec*1e3,ring:0,over:false,base:0,done:[],log:[],t0:now(),t1:0}},
   pause(){if(run.ph==='run'){run.left=run.end-now();run.acc+=now()-run.seg;run.ph='pause'}},
   resume(){if(run.ph==='pause'){run.end=now()+run.left;run.seg=now();run.ph='run'}},
   extend({sec}){const ms=sec*1e3;if(run.ph==='run'){run.end+=ms;run.len+=ms}else if(run.ph==='pause'){run.left+=ms;run.len+=ms}else if(run.ph==='ring'){run.end=now()+ms;run.seg=now();run.len=run.acc+ms;run.ph='run'}},
   next(){const c=curT(),a=(run.prev||0)+run.acc+(run.ph==='run'?now()-run.seg:0);run.log.push({id:c.id,name:c.name,plan:c.sec,act:Math.round(a/1e3),c:c.c,re:run.restarts||0});run.prev=0;run.restarts=0;run.done.push(c.id);const n=nextT();
-    if(n){run.cur=n.id;run.ph='run';run.end=now()+n.sec*1e3;run.seg=now();run.acc=0;run.len=n.sec*1e3;run.ring=0}else{run.cur=null;run.ph='done';run.t1=now()}},
+    run.over=false;run.base=0;if(n){run.cur=n.id;run.ph='run';run.end=now()+n.sec*1e3;run.seg=now();run.acc=0;run.len=n.sec*1e3;run.ring=0}else{run.cur=null;run.ph='done';run.t1=now()}},
   hold(){W.next();if(run.ph==='run'){run.left=run.len;run.acc=0;run.ph='pause'}},
-  redo(){const c=curT();if(!c||run.ph==='done')return;run.prev=(run.prev||0)+run.acc+(run.ph==='run'?now()-run.seg:0);run.restarts=(run.restarts||0)+1;run.ph='run';run.end=now()+c.sec*1e3;run.seg=now();run.acc=0;run.len=c.sec*1e3;run.ring=0},
+  redo(){const c=curT();if(!c||run.ph==='done')return;run.prev=(run.prev||0)+run.acc+(run.ph==='run'?now()-run.seg:0);run.restarts=(run.restarts||0)+1;run.over=false;run.base=0;run.ph='run';run.end=now()+c.sec*1e3;run.seg=now();run.acc=0;run.len=c.sec*1e3;run.ring=0},
+  keep(){if(run.ph!=='ring')return;if(!run.over){run.base=run.acc;run.over=true}run.ph='run';run.seg=run.ring;run.end=now()+CHECK},
   undone({id}){if(run)run.done=run.done.filter(x=>x!==id)},
   stop(){run=null},
   queue({queue}){if(!run||run.ph==='done')return;const c=curT();run.q=queue.some(t=>t.id===run.cur)?queue:[c,...queue]},
@@ -356,7 +362,7 @@ let wl=null;
 const wake=async on=>{try{if(on&&!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}else if(!on&&wl){const w=wl;wl=null;await w.release()}}catch(e){}};
 
 const askNotify=()=>{try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})}catch(e){}};
-const webNotify=()=>{try{if(!document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;const c=curT(),n=nextT(),title="Time's up: "+(c?c.name:''),body=n?'Next: '+n.name+' ('+dur(n.sec)+')':'That was the last task.';
+const webNotify=()=>{try{if(!document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;const c=curT(),n=nextT(),title=(run.over?'Still going? ':"Time's up: ")+(c?c.name:''),body=run.over?durR(extra(run.ring)/1e3)+' extra so far':n?'Next: '+n.name+' ('+dur(n.sec)+')':'That was the last task.';
   if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,icon:'icons/icon-192.png',tag:'next-ring',renotify:true,requireInteraction:true})).catch(()=>{});else new Notification(title,{body,icon:'icons/icon-192.png',tag:'next-ring'})}catch(e){}};
 const act=async(n,a={})=>{
   if(NATIVE){try{const r=await P[n](a);run=r&&r.run?r.run:null}catch(e){toast('Something went wrong: '+(e.message||e))}}
@@ -400,8 +406,8 @@ const renderDeck=()=>{
     <div class="ctl">
       ${ph==='pause'?`<button class="cb" data-a="resume"><span class="ic">${I.play}</span><span class="lb">${ready?'Start':'Resume'}</span></button>`:`<button class="cb" data-a="pause"><span class="ic">${I.pause}</span><span class="lb">Pause</span></button>`}
       <button class="cb" data-a="redo"><span class="ic">${I.restart}</span><span class="lb">Restart</span></button>
-      <button class="cb" data-a="extend"><span class="ic">${I.plus}</span><span class="lb">5 min</span></button>
-      <button class="cb hi" data-a="next"><span class="ic">${I.skip}</span><span class="lb">${n?'Next':'Finish'}</span></button>
+      ${run.over?'':`<button class="cb" data-a="extend"><span class="ic">${I.plus}</span><span class="lb">5 min</span></button>`}
+      <button class="cb hi" data-a="next"><span class="ic">${I.skip}</span><span class="lb">${run.over?'Done':n?'Next':'Finish'}</span></button>
       <button class="cb" data-a="stop" id="stopB"><span class="ic">${I.stop}</span><span class="lb">Stop</span></button>
     </div>
     <p class="upnext" id="reline"${run.restarts?'':' hidden'}></p>
@@ -412,13 +418,15 @@ const renderOv=()=>{
   const c=curT(),n=nextT(),away=isStale();
   ov.style.setProperty('--c',colOf(c));document.documentElement.style.setProperty('--amb',colOf(c));ov.classList.toggle('away',away);
   const top=`<span class="ovclk" id="ovclk">${tod(now())}</span>`;
-  if(away){ov.innerHTML=top+`<p class="ovk">Welcome back</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over">ended at ${tod(run.ring)}</p>
+  if(away){ov.innerHTML=top+`<p class="ovk">Welcome back</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over">${run.over?`${durR(extra(run.ring)/1e3)} extra, last asked at ${tod(run.ring)}`:`ended at ${tod(run.ring)}`}</p>
     ${n?`<button class="ovgo pill" data-a="next" style="--c:${colOf(n)}">Start ${esc(n.name)}<small>${dur(n.sec)}</small></button>`:`<button class="ovgo pill" data-a="next" style="--c:#ffffff">Finish</button>`}
-    <div class="ovrow"><button data-a="redo">Redo this task</button><button data-a="restart">Start the list over</button><button data-a="stop">End session</button></div>`;ov.hidden=false;return}
-  ov.innerHTML=top+`<p class="ovk">Time's up</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over" id="over"></p>
-    ${n?`<p class="ovq">Start the next task?</p><button class="ovgo pill" data-a="next" style="--c:${colOf(n)}">Start ${esc(n.name)}<small>${dur(n.sec)}</small></button>
-      <div class="ovrow"><button data-a="hold">Not yet</button><button data-a="extend">5 more min</button><button data-a="stop">End session</button></div>`
-    :`<p class="ovq">That was the last one.</p><button class="ovgo pill" data-a="next" style="--c:#ffffff">Finish</button><div class="ovrow"><button data-a="extend">5 more min</button></div>`}`;
+    <div class="ovrow"><button data-a="keep">I kept going</button><button data-a="redo">Redo this task</button><button data-a="restart">Start the list over</button><button data-a="stop">End session</button></div>`;ov.hidden=false;return}
+  const done=n?`<button class="ovgo pill" data-a="next" style="--c:${colOf(n)}">Done, start ${esc(n.name)}<small>${dur(n.sec)}</small></button>`:`<button class="ovgo pill" data-a="next" style="--c:#ffffff">Done, finish</button>`,
+    keep=`<button class="ovgo ovkeep pill" data-a="keep" style="--c:${colOf(c)}">Still going<small>keep counting the extra time</small></button>`;
+  if(run.over)ov.innerHTML=top+`<p class="ovk">Still going?</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over">${durR(extra(run.ring)/1e3)} extra so far</p>
+    <div class="ovbtns">${keep}${done}</div><div class="ovrow">${n?'<button data-a="hold">Done, wait before the next</button>':''}<button data-a="stop">End session</button></div>`;
+  else ov.innerHTML=top+`<p class="ovk">Time's up</p><h2 class="neon">${esc(c?c.name:'')}</h2><p class="over" id="over"></p><p class="ovq">Done, or still going?</p>
+    <div class="ovbtns">${done}${keep}</div><div class="ovrow">${n?'<button data-a="hold">Done, wait before the next</button>':''}<button data-a="extend">5 more min</button><button data-a="stop">End session</button></div>`;
   ov.hidden=false};
 let listDirty=false;
 const renderList=()=>{
@@ -447,10 +455,10 @@ const tick=()=>{
   else if(run.ph==='run'||run.ph==='pause'){
     const rem=run.ph==='run'?run.end-T:run.left,cd=$('#cd');
     const rl=$('#reline');if(rl&&run.restarts){const so=(run.prev||0)+run.acc+(run.ph==='run'?T-run.seg:0);rl.innerHTML=`Restarted <b>${run.restarts} time${run.restarts>1?'s':''}</b>, ${durR(so/1e3)} on this task`}
-    if(cd){cd.textContent=clock(rem);$('#ends').textContent=run.ph==='run'?'ends at '+tod(run.end):'paused';
-      const i=deck.querySelector('.seg.cur i');if(i)i.style.setProperty('--p',Math.min(100,Math.max(0,100*(1-rem/run.len)))+'%')}
-    const c=curT();title=clock(rem)+' '+(c?c.name:'')}
-  else if(run.ph==='ring'){const o=$('#over');if(o)o.textContent='+'+clock(T-run.ring)+' over';title="Time's up"}
+    if(cd){cd.textContent=run.over?'+'+clock(extra(T)):clock(rem);$('#ends').textContent=run.over?(run.ph==='run'?'extra time, asks again at '+tod(run.end):'extra time, paused'):run.ph==='run'?'ends at '+tod(run.end):'paused';
+      const i=deck.querySelector('.seg.cur i');if(i)i.style.setProperty('--p',run.over?'100%':Math.min(100,Math.max(0,100*(1-rem/run.len)))+'%')}
+    const c=curT();title=(run.over?'+'+clock(extra(T)):clock(rem))+' '+(c?c.name:'')}
+  else if(run.ph==='ring'){const o=$('#over');if(o)o.textContent='+'+clock(T-run.ring)+' over';title=run.over?'Still going?':"Time's up"}
   if(title!==lastT){document.title=title;lastT=title}};
 setInterval(tick,250);
 const sheet=$('#sheet');
@@ -490,11 +498,11 @@ const TS={
   disc(c,W,H,o){const cx=W/2,cy=H/2,R=Math.min(W,H)*.44;c.fillStyle='rgba(255,255,255,.05)';c.beginPath();c.arc(cx,cy,R,0,7);c.fill();c.globalAlpha=o.dim?.5:1;c.fillStyle=hx(o.col,.35);c.beginPath();c.moveTo(cx,cy);c.arc(cx,cy,R,-Math.PI/2,-Math.PI/2+o.r*Math.PI*2);c.closePath();c.fill();c.strokeStyle=o.col;c.lineWidth=1.5;c.stroke();c.globalAlpha=1;
     c.fillStyle='#0e0e12';c.beginPath();c.arc(cx,cy,R*.6,0,7);c.fill();dTxt(c,o.tx,cx,cy-R*.1,fitD(c,o.tx,R*.24,R*1.05),o.col);lTxt(c,o.name,cx,cy+R*.16,Math.min(15,R*.1),'#ececf2','center',R*1.05);lTxt(c,o.sub,cx,cy+R*.32,Math.min(13,R*.085),'#8b8b98')},
   wave(c,W,H,o){const wv=o.wv,n=wv.length,pd=W*.05,bw=(W-pd*2)/n,mid=H*.52,ph=pd+(1-o.r)*(W-pd*2);for(let i=0;i<n;i++){const x=pd+i*bw,a=wv[i]*H*.22,played=x+bw<ph;c.fillStyle=played?'rgba(255,255,255,.12)':o.col;c.globalAlpha=!played&&o.dim?.45:1;c.fillRect(x+.4,mid-a,Math.max(1,bw-.8),a*2)}c.globalAlpha=1;
-    c.fillStyle='#fff';c.fillRect(ph-1,mid-H*.27,2,H*.54);dTxt(c,'-'+o.tx,pd,H*.12,fitD(c,'-'+o.tx,Math.min(H*.12,W*.09),W*.7),o.col,'left');lTxt(c,o.name,pd,H*.9,Math.min(16,H*.07),'#ececf2','left',W*.55);lTxt(c,o.sub,W-pd,H*.9,Math.min(13,H*.06),'#8b8b98','right')},
+    c.fillStyle='#fff';c.fillRect(ph-1,mid-H*.27,2,H*.54);dTxt(c,(o.over?'':'-')+o.tx,pd,H*.12,fitD(c,(o.over?'':'-')+o.tx,Math.min(H*.12,W*.09),W*.7),o.col,'left');lTxt(c,o.name,pd,H*.9,Math.min(16,H*.07),'#ececf2','left',W*.55);lTxt(c,o.sub,W-pd,H*.9,Math.min(13,H*.06),'#8b8b98','right')},
   min(c,W,H,o){dTxt(c,o.tx,W/2,H*.38,fitD(c,o.tx,Math.min(W*.2,H*.26),W*.9),o.col);lTxt(c,o.name,W/2,H*.6,Math.min(18,H*.075),'#ececf2','center',W*.9);bar(c,W*.18,H*.72,W*.64,3,o.r,o.col,o.dim);lTxt(c,o.sub,W/2,H*.83,Math.min(14,H*.06),'#8b8b98')},
   tube(c,W,H,o){const tw=Math.max(22,W*.1),th=H*.84,x=W*.22-tw/2,y=(H-th)/2;c.strokeStyle='rgba(255,255,255,.16)';c.lineWidth=1.2;c.beginPath();c.roundRect(x,y,tw,th,tw/2);c.stroke();const ih=th-8,fh=ih*o.r;c.globalAlpha=o.dim?.45:1;c.shadowColor=hx(o.col,.6);c.shadowBlur=tw*.5;c.fillStyle=o.col;if(fh>1){c.beginPath();c.roundRect(x+5,y+4+ih-fh,tw-10,fh,(tw-10)/2);c.fill()}c.shadowBlur=0;c.globalAlpha=1;
     const cx=W*.64,mw=W*.6;dTxt(c,o.tx,cx,H*.42,fitD(c,o.tx,Math.min(H*.16,W*.11),mw),o.col);lTxt(c,o.name,cx,H*.58,Math.min(17,H*.07),'#ececf2','center',mw);lTxt(c,o.sub,cx,H*.7,Math.min(14,H*.055),'#8b8b98')},
-  seg(c,W,H,o){const s=o.tx.length<5?o.tx.padStart(5,'0'):o.tx,dh=Math.min(H*.3,W*.85/(s.length*.72));seg7(c,s,W/2,H*.38,dh,o.col,o.dim);lTxt(c,o.name,W/2,H*.66,Math.min(17,H*.07),'#ececf2','center',W*.9);bar(c,W*.12,H*.78,W*.76,3,o.r,o.col,o.dim);lTxt(c,o.sub,W/2,H*.89,Math.min(13,H*.055),'#8b8b98')},
+  seg(c,W,H,o){if(o.over)return TS.min(c,W,H,o);const s=o.tx.length<5?o.tx.padStart(5,'0'):o.tx,dh=Math.min(H*.3,W*.85/(s.length*.72));seg7(c,s,W/2,H*.38,dh,o.col,o.dim);lTxt(c,o.name,W/2,H*.66,Math.min(17,H*.07),'#ececf2','center',W*.9);bar(c,W*.12,H*.78,W*.76,3,o.r,o.col,o.dim);lTxt(c,o.sub,W/2,H*.89,Math.min(13,H*.055),'#8b8b98')},
   jog(c,W,H,o){const cx=W/2,cy=H/2,R=Math.min(W,H)*.45,lw=Math.max(3,R*.03);c.lineWidth=lw;c.strokeStyle='rgba(255,255,255,.06)';c.beginPath();c.arc(cx,cy,R,0,7);c.stroke();c.globalAlpha=o.dim?.4:1;c.shadowColor=hx(o.col,.7);c.shadowBlur=lw*2;c.strokeStyle=o.col;c.lineCap='round';c.beginPath();c.arc(cx,cy,R,-Math.PI/2,-Math.PI/2+o.r*Math.PI*2);c.stroke();c.shadowBlur=0;c.globalAlpha=1;
     c.fillStyle='rgba(255,255,255,.035)';c.beginPath();c.arc(cx,cy,R*.84,0,7);c.fill();c.strokeStyle='rgba(255,255,255,.05)';c.lineWidth=1;for(let k=2;k<6;k++){c.beginPath();c.arc(cx,cy,R*.84*k/6,0,7);c.stroke()}
     const a=o.ang;c.strokeStyle=hx(o.col,.85);c.lineWidth=Math.max(2,R*.025);c.beginPath();c.moveTo(cx+Math.cos(a)*R*.56,cy+Math.sin(a)*R*.56);c.lineTo(cx+Math.cos(a)*R*.82,cy+Math.sin(a)*R*.82);c.stroke();
@@ -543,6 +551,7 @@ const frame=t=>{const dt=lastF?Math.min(100,t-lastF):0;lastF=t;
   const el=$('#tv');
   if(el&&run&&(run.ph==='run'||run.ph==='pause')){const c=curT(),T=now(),rem=run.ph==='run'?run.end-T:run.left,ready=run.ph==='pause'&&run.acc===0&&run.left===run.len;
     if(run.ph==='run')ang+=dt/1800*Math.PI*2;
+    if(run.over)paint(el,tstyle,{r:Math.min(1,Math.max(0,rem/CHECK)),tx:'+'+clock(extra(T)),over:true,name:c?c.name:'',sub:run.ph==='run'?'extra time, asks again at '+tod(run.end):'extra time, paused',col:run.ph==='pause'?'#a3a3ad':c?colOf(c):COL[0],dim:run.ph==='pause',ang,t:now(),wv:waveOf(c?c.id:'x')});else
     paint(el,tstyle,{r:Math.min(1,Math.max(0,rem/run.len)),tx:clock(rem),name:c?c.name:'',sub:run.ph==='run'?'ends at '+tod(run.end):ready?'ready, '+dur(Math.round(run.len/1e3)):'paused',col:run.ph==='pause'?'#a3a3ad':c?colOf(c):COL[0],dim:run.ph==='pause',ang,t:now(),wv:waveOf(c?c.id:'x')})}
   if(!sheet.hidden){const r=1-(t%24000)/24000;sheet.querySelectorAll('canvas[data-style]').forEach((cv,i)=>paint(cv,cv.dataset.style,{r,tx:clock(r*1500e3),name:'Client site fixes',sub:'ends at 21:40',col:COL[(i+1)%COL.length],dim:false,ang:t/1800*Math.PI*2,t,wv:waveOf('demo'+i)}))}
   requestAnimationFrame(frame)};

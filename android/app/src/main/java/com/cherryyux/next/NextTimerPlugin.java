@@ -294,6 +294,11 @@ public class NextTimerPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void keep(PluginCall call) {
+        apply(call, "keep");
+    }
+
+    @PluginMethod
     public void undone(PluginCall call) {
         apply(call, "undone");
     }

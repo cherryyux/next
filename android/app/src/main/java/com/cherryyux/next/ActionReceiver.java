@@ -6,7 +6,7 @@ import android.content.Intent;
 
 import org.json.JSONObject;
 
-/** Buttons on the notifications: next, hold, extend, pause, resume, stop. */
+/** Buttons on the notifications: next, hold, keep, extend, pause, resume, stop. */
 public class ActionReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {

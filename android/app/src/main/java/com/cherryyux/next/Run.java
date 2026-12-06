@@ -37,6 +37,8 @@ public final class Run {
     static final int N_RUN = 1, N_RING = 2, N_DONE = 3;
     /** After this long past the end, the app greets you instead of ringing. */
     static final long STALE_MS = 15 * 60 * 1000L;
+    /** While counting extra time, asks "still going?" this often. */
+    static final long CHECK_MS = 20 * 60 * 1000L;
     static final long[] VIBE = { 0, 600, 400, 600, 400, 600 };
     static final int[] COL = { 0xFF8F3DFF, 0xFFB84DFF, 0xFFE83AD6, 0xFFFF1F8E, 0xFFFF2A6D, 0xFFFF5E3A, 0xFFFF8A1F, 0xFFFFB020 };
 
@@ -118,6 +120,8 @@ public final class Run {
         l.put("re", r.optInt("restarts", 0));
         r.put("prev", 0);
         r.put("restarts", 0);
+        r.put("over", false);
+        r.put("base", 0);
         l.put("id", c != null ? c.optString("id") : "");
         l.put("name", c != null ? c.optString("name") : "");
         l.put("plan", c != null ? c.optLong("sec") : 0);
@@ -166,6 +170,8 @@ public final class Run {
             r.put("left", 0);
             r.put("len", len);
             r.put("ring", 0);
+            r.put("over", false);
+            r.put("base", 0);
             r.put("done", new JSONArray());
             r.put("log", new JSONArray());
             r.put("t0", t);
@@ -217,6 +223,18 @@ public final class Run {
                         }
                     }
                     break;
+                case "keep":
+                    // still going: count on from the moment it rang and ask again later
+                    if ("ring".equals(ph)) {
+                        if (!r.optBoolean("over")) {
+                            r.put("base", r.optLong("acc"));
+                            r.put("over", true);
+                        }
+                        r.put("ph", "run");
+                        r.put("seg", r.optLong("ring"));
+                        r.put("end", t + CHECK_MS);
+                    }
+                    break;
                 case "undone":
                     if (taskId != null) {
                         JSONArray d = r.optJSONArray("done"), nd = new JSONArray();
@@ -228,6 +246,8 @@ public final class Run {
                     if (!"done".equals(ph)) {
                         r.put("prev", r.optLong("prev") + r.optLong("acc") + ("run".equals(ph) ? t - r.optLong("seg") : 0));
                         r.put("restarts", r.optInt("restarts", 0) + 1);
+                        r.put("over", false);
+                        r.put("base", 0);
                         JSONObject c = cur(r);
                         long len = (c != null ? c.optLong("sec") : 0) * 1000L;
                         r.put("ph", "run");
@@ -422,7 +442,22 @@ public final class Run {
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openPi(c, false));
-        if (running) {
+        boolean over = r.optBoolean("over");
+        long extra = Math.max(0, r.optLong("acc") + (running ? now() - r.optLong("seg") : 0) - r.optLong("base"));
+        if (over && running) {
+            long end = r.optLong("end");
+            b.setWhen(now() - extra).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(false)
+                .setSubText("extra time, asks again at " + hhmm(end))
+                .addAction(0, "Pause", action(c, "pause"))
+                .addAction(0, n != null ? "Done" : "Finish", action(c, "next"))
+                .addAction(0, "Stop", action(c, "stop"));
+        } else if (over) {
+            b.setShowWhen(false)
+                .setSubText("Paused, +" + clock(extra) + " extra")
+                .addAction(0, "Resume", action(c, "resume"))
+                .addAction(0, n != null ? "Done" : "Finish", action(c, "next"))
+                .addAction(0, "Stop", action(c, "stop"));
+        } else if (running) {
             long end = r.optLong("end");
             b.setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
                 .setSubText("ends at " + hhmm(end))
@@ -441,11 +476,13 @@ public final class Run {
 
     static Notification ringNote(Context c, JSONObject r) {
         JSONObject cur = cur(r), n = next(r);
+        boolean over = r.optBoolean("over");
         PendingIntent full = openPi(c, true);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_RING)
             .setSmallIcon(R.drawable.ic_stat_next)
-            .setContentTitle("Time's up: " + (cur != null ? cur.optString("name") : ""))
-            .setContentText(n != null ? "Start " + n.optString("name") + " (" + dur(n.optLong("sec")) + ")?" : "That was the last task.")
+            .setContentTitle((over ? "Still going? " : "Time's up: ") + (cur != null ? cur.optString("name") : ""))
+            .setContentText(over ? dur(Math.max(0, r.optLong("acc") - r.optLong("base")) / 1000) + " extra so far"
+                : "Done, or still going?")
             .setColor(color(cur))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -458,13 +495,10 @@ public final class Run {
             .setTimeoutAfter(10 * 60 * 1000L)
             .setSound(alarmSound(), AudioManager.STREAM_ALARM)
             .setVibrate(VIBE);
-        if (n != null) {
-            b.addAction(0, "Start " + n.optString("name"), action(c, "next"));
-            b.addAction(0, "Not yet", action(c, "hold"));
-        } else {
-            b.addAction(0, "Finish", action(c, "next"));
-        }
-        b.addAction(0, "+5 min", action(c, "extend"));
+        b.addAction(0, "Still going", action(c, "keep"));
+        b.addAction(0, n != null ? "Done, start " + n.optString("name") : "Done, finish", action(c, "next"));
+        if (n != null) b.addAction(0, "Done, wait", action(c, "hold"));
+        else if (!over) b.addAction(0, "+5 min", action(c, "extend"));
         Notification x = b.build();
         x.flags |= Notification.FLAG_INSISTENT;
         return x;
