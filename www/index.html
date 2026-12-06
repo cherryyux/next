@@ -90,6 +90,12 @@ svg{display:block}
 .shh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .shh h2{font:600 20px NextText,Rubik,system-ui,sans-serif;margin:0}
 .sht{font:500 15px NextText,Rubik,system-ui,sans-serif;color:var(--mute);margin:18px 2px 10px}
+.dayset .ch{margin:0 2px 10px}
+.dmodes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dmode{border:1px solid var(--edge);background:rgba(255,255,255,.04);border-radius:16px;min-height:56px;padding:8px 14px;font:500 15px NextText,Rubik,system-ui,sans-serif;text-align:left;color:var(--ink)}
+.dmode.on{border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.12)}
+.dat{display:flex;align-items:center;gap:12px;margin-top:12px;color:var(--mute)}
+.dat input{background:rgba(255,255,255,.06);border:1px solid var(--edge);border-radius:12px;color:var(--ink);font:500 17px NextText,Rubik,system-ui,sans-serif;padding:10px 12px;color-scheme:dark;min-height:46px}
 .pals{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .pb{border:1px solid var(--edge);background:rgba(255,255,255,.03);border-radius:16px;padding:12px;display:grid;gap:10px;text-align:left;font-weight:500;font-size:14px}
 .pb.on{border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.07)}
@@ -237,6 +243,7 @@ svg{display:block}
 <div class="lcards" id="lcards"></div></div></div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-label="Settings"><div class="sh"><div class="shh"><h2>Settings</h2><button type="button" id="shx" aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <h3 class="sht">Account</h3><div class="sync" id="sync"></div>
+<h3 class="sht">New day</h3><div class="dayset" id="dayset"></div>
 <h3 class="sht">Colours</h3><div class="pals" id="pals"></div>
 <div class="cust" id="cust" hidden><p class="ch">Your palette, in order. Tap a colour to take it out.</p><div class="mine" id="mine"></div><p class="ch">Tap to add</p><div class="lib" id="lib"></div><p class="cerr" id="cerr"></p></div>
 <h3 class="sht">Timer</h3><div class="sopts" id="sopts"></div></div></div></div>
@@ -288,9 +295,17 @@ const palCols=q=>q&&q.id==='custom'&&Array.isArray(q.cols)&&q.cols.length>=3?q.c
 let COL=palCols(pal);
 const colOf=t=>COL[((t&&t.c)|0)%COL.length];
 /* tasks finished today stay ticked; Start runs only what is left. A new day starts clean. */
-const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+/* the day turns over at a time the user picks, or only when they tap New day */
+let dayCfg=ls.get('next.day',null);if(!dayCfg||typeof dayCfg!=='object'||!['time','manual'].includes(dayCfg.mode))dayCfg={mode:'time',at:300};
 let dt=ls.get('next.today',null);
-const doneSet=()=>{if(!dt||dt.date!==today()||!Array.isArray(dt.ids)){dt={date:today(),ids:[]};ls.set('next.today',dt)}return new Set(dt.ids)};
+const ymdOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const calToday=()=>ymdOf(new Date());
+const today=()=>dayCfg.mode==='manual'&&dt&&dt.date?dt.date:ymdOf(new Date(Date.now()-(dayCfg.at|0)*6e4));
+/* ticks of a day, read back from the history (when the day moves back, e.g. a later turnover time) */
+const dayIds=k=>{try{const day=hist[k]||{};return Object.keys(day).filter(id=>day[id]&&!day[id].off&&tasks.some(t=>t.id===id))}catch(e){return []}};
+const doneSet=()=>{if(!dt||!Array.isArray(dt.ids)){dt={date:today(),ids:[]};ls.set('next.today',dt)}
+  else if(dt.date!==today()){const k=today();dt={date:k,ids:dt.date>k?dayIds(k):[]};ls.set('next.today',dt)}return new Set(dt.ids)};
+const newDay=()=>{dt={date:calToday(),ids:[]};ls.set('next.today',dt)};
 let hist=ls.get('next.hist',{});if(!hist||typeof hist!=='object')hist={};
 const saveHist=()=>{ls.set('next.hist',hist);if(window.__push)window.__push()};
 const histAdd=(id,info)=>{try{histAdd0(id,info)}catch(e){}};
@@ -310,6 +325,8 @@ const colOrder=()=>Array.from({length:COL.length},(_,i)=>i);
 const pickCol=()=>{const used=new Set(tasks.map(t=>t.c)),ord=colOrder();for(const i of ord)if(!used.has(i))return i;const last=tasks.length?tasks[tasks.length-1].c:ord[ord.length-1];return ord[(ord.indexOf(last)+1)%ord.length]};
 if(!Array.isArray(tasks)){tasks=[];SAMPLE.forEach(([n,m])=>tasks.push({id:uid(),name:n,sec:m*60,c:pickCol()}));sample=true}
 tasks.forEach((t,i)=>{if(typeof t.c!=='number')t.c=i%COL.length});
+try{if(!ls.get('next.dayv',0)){const k=today();if(dt&&dt.date&&dt.date>k){const late=hist[dt.date]||{},day=hist[k]||(hist[k]={});for(const [id,e] of Object.entries(late))if(!day[id])day[id]=e;delete hist[dt.date];ls.set('next.hist',hist);
+  const ids=new Set([...dayIds(k),...(dt.ids||[]).filter(id=>tasks.some(t=>t.id===id))]);dt={date:k,ids:[...ids]};ls.set('next.today',dt)}ls.set('next.dayv',1)}}catch(e){}
 /* today's ticks from before the history existed go into it once; history must never stop the app */
 try{const d=doneSet();for(const id of d){const day=hist[today()];if(!day||!day[id])histAdd(id)}}catch(e){}
 const saveTasks=()=>{ls.set('next.tasks',tasks);ls.set('next.sample',sample)};
@@ -441,7 +458,7 @@ const renderList=()=>{
     <input class="du" value="${dur(t.sec)}" aria-label="Duration of ${esc(t.name)}" ${lock?'disabled':''}>
     <button class="x" type="button" aria-label="Delete ${esc(t.name)}" ${lock?'disabled':''}>${I.x}</button></li>`}).join(''):'<li class="empty">No tasks yet. Add your first one below.</li>';
   $('#sample').hidden=!sample||!tasks.length;
-  $('#clear').hidden=!tasks.length||!!live;$('#resetB').hidden=!!live||!tasks.some(t=>dset.has(t.id))};
+  $('#clear').hidden=!tasks.length||!!live;const man=dayCfg.mode==='manual',rb=$('#resetB');rb.textContent=man?'New day':'Reset ticks';rb.hidden=!!live||!tasks.length||!(tasks.some(t=>dset.has(t.id))||(man&&dt.date!==calToday()))};
 const render=()=>{if(run&&run.done&&run.done.length){let sn=ls.get('next.seen',null);if(!sn||sn.t0!==run.t0)sn={t0:run.t0,ids:[]};const fresh=run.done.filter(id=>!sn.ids.includes(id));if(fresh.length){const inf={};for(const l of run.log)if(l.id&&fresh.includes(l.id))inf[l.id]={act:l.act,re:l.re||0,name:l.name};markDone(fresh,inf);sn.ids.push(...fresh);ls.set('next.seen',sn)}}renderDeck();renderOv();renderList();if(!NATIVE)wake(!!run&&run.ph==='run');tick()};
 
 let lastT='';
@@ -557,8 +574,15 @@ const frame=t=>{const dt=lastF?Math.min(100,t-lastF):0;lastF=t;
   requestAnimationFrame(frame)};
 const swatch=(c,n)=>`<span class="pst">${c.map(x=>`<i style="--c:${x}"></i>`).join('')}</span>`;
 let custom=pal.id==='custom'&&Array.isArray(pal.cols)?pal.cols.slice():COL.slice();
+const hm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const drawDay=()=>{const m=dayCfg.mode;$('#dayset').innerHTML=`<p class="ch">When ticks clear and the calendar moves on to the next day.</p>
+  <div class="dmodes"><button type="button" class="dmode${m==='time'?' on':''}" data-dmode="time" aria-pressed="${m==='time'}">At a set time</button><button type="button" class="dmode${m==='manual'?' on':''}" data-dmode="manual" aria-pressed="${m==='manual'}">Only when I tap New day</button></div>
+  ${m==='time'?`<label class="dat">Every day at <input type="time" id="dayAt" value="${hm(dayCfg.at|0)}"></label>`:'<p class="ch" style="margin-top:12px">The New day button sits next to Lists above your tasks.</p>'}`};
+const setDay=c=>{doneSet();dayCfg=c;ls.set('next.day',dayCfg);mark('settings');doneSet();drawDay();if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render()};
+$('#dayset').addEventListener('click',e=>{const b=e.target.closest('[data-dmode]');if(b&&b.dataset.dmode!==dayCfg.mode)setDay({...dayCfg,mode:b.dataset.dmode})});
+$('#dayset').addEventListener('change',e=>{if(e.target.id!=='dayAt'||!e.target.value)return;const [h,mi]=e.target.value.split(':').map(Number);setDay({...dayCfg,at:h*60+mi})});
 const setPal=q=>{pal=q;ls.set('next.pal',pal);mark('settings');COL=palCols(pal);if(run&&run.ph!=='done')act('queue',{queue:qOut()});else render();drawPals()};
-const drawPals=()=>{
+const drawPals=()=>{drawDay();
   $('#pals').innerHTML=PALS.map(([k,n,c])=>`<button type="button" class="pb${pal.id===k?' on':''}" data-pal="${k}">${n}${swatch(c)}</button>`).join('')+
     `<button type="button" class="pb${pal.id==='custom'?' on':''}" data-pal="custom">Your own${swatch(custom.length?custom:['#333333'])}</button>`;
   const ed=$('#cust');ed.hidden=pal.id!=='custom';
@@ -640,7 +664,7 @@ list.addEventListener('click',e=>{const st=e.target.closest('.st');if(st){if(hel
   const x=e.target.closest('.x');if(!x)return;const id=x.closest('li').dataset.id,t=tasks.find(v=>v.id===id);if(!t)return;
   const u=snapshot();tasks=tasks.filter(v=>v.id!==id);edited();toast(`Deleted "${t.name}"`,u)});
 $('#clear').addEventListener('click',()=>{const u=snapshot();tasks=[];sample=false;fromList=null;saveLists();clearDone();edited();toast('List cleared',u)});
-$('#resetB').addEventListener('click',()=>{const old=dt.ids.slice();clearDone();if(run&&run.ph==='done')act('stop');else render();toast('Ticks cleared',()=>{dt.ids=old;ls.set('next.today',dt);render()})});
+$('#resetB').addEventListener('click',()=>{const old={...dt,ids:dt.ids.slice()},man=dayCfg.mode==='manual';if(man)newDay();else clearDone();if(run&&run.ph==='done')act('stop');else render();toast(man?'New day started':'Ticks cleared',()=>{dt=old;ls.set('next.today',dt);render()})});
 /* lists sheet */
 const listsEl=$('#lists');
 const drawLists=()=>{const live=run&&run.ph!=='done',m=matchList();
@@ -725,13 +749,13 @@ const pull=async()=>{const t=await token();const r=await authFetch(`/rest/v1/nex
 const push=async d=>{const t=await token();const r=await fetch(SB_URL+'/rest/v1/next_user_data',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:acct.uid,data:d,updated_at:new Date().toISOString()})});if(!r.ok)throw new Error('push '+r.status)};
 const mark=k=>{stamps[k]=Date.now();ls.set('next.stamps',stamps);schedulePush()};
 const schedulePush=()=>{if(!acct)return;clearTimeout(pushT);pushT=setTimeout(doSync,1500)};
-const snap=()=>({v:1,lists,gone,tasks:{at:stamps.tasks,items:tasks.map(({id,name,sec,c})=>({id,name,sec,c})),sample},settings:{at:stamps.settings,pal,style:tstyle},hist});
+const snap=()=>({v:1,lists,gone,tasks:{at:stamps.tasks,items:tasks.map(({id,name,sec,c})=>({id,name,sec,c})),sample},settings:{at:stamps.settings,pal,style:tstyle,day:dayCfg},hist});
 const merge=R=>{if(!R||R.v!==1)return;
   const G={...gone};for(const [id,t] of Object.entries(R.gone||{}))if(!G[id]||G[id]<t)G[id]=t;
   const m=new Map();for(const l of [...lists,...(R.lists||[])]){if(!l||!l.id)continue;const o=m.get(l.id);if(!o||(l.at||0)>(o.at||0))m.set(l.id,l)}
   lists=[...m.values()].filter(l=>!(G[l.id]&&G[l.id]>=(l.at||0))).sort((a,b)=>(b.at||0)-(a.at||0));gone=G;
   if(R.tasks&&R.tasks.at>stamps.tasks&&Array.isArray(R.tasks.items)&&!(run&&run.ph!=='done')){tasks=R.tasks.items.map(t=>({...t}));sample=!!R.tasks.sample;stamps.tasks=R.tasks.at;ls.set('next.tasks',tasks);ls.set('next.sample',sample)}
-  if(R.settings&&R.settings.at>stamps.settings){if(R.settings.pal)pal=R.settings.pal;COL=palCols(pal);if(R.settings.style&&STYLES.some(x=>x[0]===R.settings.style))tstyle=R.settings.style;stamps.settings=R.settings.at;ls.set('next.pal',pal);ls.set('next.style',tstyle)}
+  if(R.settings&&R.settings.at>stamps.settings){if(R.settings.pal)pal=R.settings.pal;COL=palCols(pal);if(R.settings.style&&STYLES.some(x=>x[0]===R.settings.style))tstyle=R.settings.style;if(R.settings.day&&['time','manual'].includes(R.settings.day.mode)){dayCfg=R.settings.day;ls.set('next.day',dayCfg)}stamps.settings=R.settings.at;ls.set('next.pal',pal);ls.set('next.style',tstyle)}
   if(R.hist&&typeof R.hist==='object'){for(const [k,day] of Object.entries(R.hist)){const mine=hist[k]||(hist[k]={});for(const [id,e] of Object.entries(day||{}))if(e&&(!mine[id]||(e.t||0)>(mine[id].t||0)))mine[id]=e}ls.set('next.hist',hist)}
   ls.set('next.lists',lists);ls.set('next.gone',gone);ls.set('next.stamps',stamps)};
 const doSync=async()=>{if(!acct)return;if(syncing){again=true;return}
