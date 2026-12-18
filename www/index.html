@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="theme-color" content="#060608">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Next</title>
+<title>tawa</title>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Next">
+<meta name="apple-mobile-web-app-title" content="tawa">
 <style>
 /* VOICE everyday tool that glows: calm controls, light as the only decoration
    IDEA a wall of neon tubes in a dark room: every task is its own coloured tube, the current one burns brightest
@@ -467,7 +467,7 @@ const tick=()=>{
   if(isStale()&&!ov.classList.contains('away')){if(!NATIVE)Alarm.set(false);renderOv()}
   if(NATIVE&&run&&run.ph==='run'&&now()>run.end+1500&&!tick.s){tick.s=1;sync().finally(()=>setTimeout(()=>{tick.s=0},3000))}
   const T=now(),hm=tod(T),ck=$('#clk');if(ck&&ck.textContent!==hm)ck.textContent=hm;const ok=$('#ovclk');if(ok&&ok.textContent!==hm)ok.textContent=hm;
-  let title='Next';
+  let title='tawa';
   if(!run){const f=$('#fin'),L=left();if(f)f.textContent=L.length?'Done around '+tod(T+L.reduce((a,t)=>a+t.sec,0)*1e3):''}
   else if(run.ph==='run'||run.ph==='pause'){
     const rem=run.ph==='run'?run.end-T:run.left,cd=$('#cd');
@@ -730,7 +730,7 @@ if(NATIVE){
   upd.addEventListener('click',async e=>{if(e.target.id==='updAlt'){location.href=APK_URL;return}const b=e.target.closest('#updB');if(!b)return;
     if(b.dataset.mode==='busy')return;
     if(b.dataset.mode==='install'){P.openUpdate().catch(()=>{updBtn('Tap to try again','start');updLink(true)});return}
-    try{const r=await P.installUpdate({url:APK_URL});if(r&&r.needsPermission){toast('Allow Next to install apps, then come back and tap Update again');return}opened=false;lastB=-1;lastT=Date.now();ls.set('next.updFor',Math.max(latestN,(await myBuild())+1));updLink(false);updBtn('Downloading the update…','busy');pollT=setTimeout(poll,800)}
+    try{const r=await P.installUpdate({url:APK_URL});if(r&&r.needsPermission){toast('Allow tawa to install apps, then come back and tap Update again');return}opened=false;lastB=-1;lastT=Date.now();ls.set('next.updFor',Math.max(latestN,(await myBuild())+1));updLink(false);updBtn('Downloading the update…','busy');pollT=setTimeout(poll,800)}
     catch(x){updBtn('Tap to try again','start');updLink(true)}});
   checkUpdate();poll();document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkUpdate();poll()}});
 }

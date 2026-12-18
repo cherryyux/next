@@ -69,7 +69,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.${{ github.run_number }}
-          name: Next 1.${{ github.run_number }}
+          name: tawa 1.${{ github.run_number }}
           body: "Telefona kurmak için next.apk dosyasını indir ve aç."
           files: next.apk
           make_latest: true

@@ -433,7 +433,7 @@ public final class Run {
         boolean ready = !running && r.optLong("acc") == 0 && r.optLong("left") == r.optLong("len");
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_RUN)
             .setSmallIcon(R.drawable.ic_stat_next)
-            .setContentTitle(cur != null ? cur.optString("name") : "Next")
+            .setContentTitle(cur != null ? cur.optString("name") : "tawa")
             .setContentText(n != null ? "Up next: " + n.optString("name") + ", " + dur(n.optLong("sec")) : "Last task")
             .setColor(color(cur))
             .setOngoing(true)

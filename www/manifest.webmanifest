@@ -1,6 +1,6 @@
 {
-  "name": "Next",
-  "short_name": "Next",
+  "name": "tawa",
+  "short_name": "tawa",
   "description": "Tasks on timers, one after another, with an alarm between them.",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,4 @@
-# Next
+# tawa
 
 Görevleri ve sürelerini yaz, **Start**'a bas. Görevler sırayla geri sayılır; süre bitince alarm çalar ve sıradakini başlatmak isteyip istemediğini sorar. Erken bitirirsen **Next**'e bas.
 
